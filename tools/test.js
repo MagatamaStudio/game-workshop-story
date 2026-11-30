@@ -2771,5 +2771,88 @@ function playOne(s, plan, choice) {
 })();
 
 
+/* ---------- 负现金不软锁（回归） ---------- */
+(function () {
+  var BALl = GD.BAL;
+
+  function toEvent(money) {
+    var s = E.newGame();
+    s.money = 1e6;
+    E.startProject(s, { genre: 'rpg', theme: 'fantasy', leader: 'zhou', platform: 'arc72', scale: 'mid' });
+    var g = 0;
+    while (g++ < 300000 && s.phase !== 'event') E.tick(s, 1 / 30);
+    s.money = money;
+    return s;
+  }
+
+  /* 1) 每个事件至少有一个 0 成本选项 —— 这是「永远答得出来」的前提 */
+  var noFree = [];
+  (GD.EVENTS || []).forEach(function (ev) {
+    if (!ev.options.some(function (o) { return (o.cost || 0) === 0; })) noFree.push(ev.id);
+  });
+  ok('所有开发事件都有 0 成本选项', noFree.length === 0, noFree.join(','));
+
+  /* 2) 负现金时 0 成本选项仍可选 */
+  var s = toEvent(-5000);
+  var zi = -1;
+  if (s.event) s.event.options.forEach(function (o, i) { if ((o.cost || 0) === 0 && zi < 0) zi = i; });
+  ok('负现金也能选 0 成本选项', zi >= 0 && E.chooseEvent(s, zi) === true,
+    'zi=' + zi + ' phase=' + s.phase);
+
+  /* 3) 全是付费选项且没钱 → tick 自动结算，不软锁 */
+  var s2 = toEvent(-100);
+  s2.event = {
+    title: '全付费测试', body: '',
+    options: [
+      { label: '贵', cost: 50000, quality: 0, progress: 0, sales: 0, tip: '' },
+      { label: '便宜', cost: 30000, quality: 0, progress: 0, sales: 0, tip: '' }
+    ]
+  };
+  var g2 = 0;
+  while (g2++ < 500 && s2.phase === 'event') E.tick(s2, 1 / 30);
+  ok('全付费且没钱时事件自动结算', s2.phase !== 'event', 'phase=' + s2.phase);
+  ok('自动结算挑了最便宜的', s2.lastEvent && s2.lastEvent.choice === '便宜',
+    s2.lastEvent && s2.lastEvent.choice);
+
+  /* 4) 负现金也能立即发售并跑完销售期 */
+  var s3 = E.newGame();
+  s3.money = 1e6;
+  E.startProject(s3, { genre: 'rpg', theme: 'fantasy', leader: 'zhou', platform: 'arc72', scale: 'mid' });
+  var g3 = 0;
+  while (g3++ < 300000 && s3.phase !== 'release') {
+    E.tick(s3, 1 / 30);
+    if (s3.phase === 'event') {
+      for (var c = 0; c < s3.event.options.length; c++) { if (E.chooseEvent(s3, c)) break; }
+    }
+    if (s3.micro) {
+      for (var m = 0; m < s3.micro.item.options.length; m++) { if (E.microChoice(s3, m)) break; }
+    }
+  }
+  s3.money = -50000;
+  ok('负现金也能立即发售', E.confirmRelease(s3, 'now') === true, 'phase=' + s3.phase);
+  var g4 = 0;
+  while (s3.phase === 'sales' && g4++ < 20000) E.tick(s3, 1 / 30);
+  ok('负现金发售也能跑完销售期', s3.phase === 'done' && s3.sales.index === BALl.salesWeeks,
+    s3.phase + ' / ' + (s3.sales ? s3.sales.index : '-'));
+
+  /* 5) 负现金时 0 成本小决定可选 */
+  var s4 = E.newGame();
+  s4.money = 1e6;
+  E.startProject(s4, { genre: 'rpg', theme: 'fantasy', leader: 'zhou', platform: 'arc72', scale: 'mid' });
+  s4.money = -1000;
+  s4.micro = {
+    uid: 1, ttl: 6,
+    item: { text: 't', options: [{ label: '免费', cost: 0, quality: 1 }, { label: '付费', cost: 9999, quality: 5 }] }
+  };
+  ok('负现金也能选 0 成本小决定', E.microChoice(s4, 0) === true);
+
+  /* 6) 付费选项在负现金时仍应被拦（不能白嫖） */
+  var s5 = toEvent(-100);
+  var paid = -1;
+  if (s5.event) s5.event.options.forEach(function (o, i) { if ((o.cost || 0) > 0 && paid < 0) paid = i; });
+  ok('负现金时付费选项仍被拦', paid < 0 || E.chooseEvent(s5, paid) === false,
+    'paid=' + paid);
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

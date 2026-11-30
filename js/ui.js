@@ -2045,9 +2045,12 @@
       '<p>' + esc(ev.body) + '</p>' +
       '<div class="choices">';
     ev.options.forEach(function (o, i) {
-      var disabled = o.cost > s.money;
+      /* 只有「要花钱且钱不够」才禁用。写成 o.cost > s.money 的话，
+       * 现金为负时连 0 成本选项都会被禁掉，事件永远答不了 —— 软锁。 */
+      var disabled = (o.cost || 0) > 0 && s.money < (o.cost || 0);
       html += '<button class="choice" data-choice="' + i + '"' + (disabled ? ' disabled' : '') + '>' +
-        '<b>' + esc(o.label) + '</b><small>' + esc(o.tip) + '</small></button>';
+        '<b>' + esc(o.label) + '</b><small>' + esc(o.tip) +
+        (disabled ? ' · 钱不够' : '') + '</small></button>';
     });
     html += '</div></div>';
     el.event.innerHTML = html;

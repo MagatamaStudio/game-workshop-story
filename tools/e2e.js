@@ -1034,6 +1034,50 @@ function connect(wsUrl) {
   check('帮助浮层层级够高', Number(helpLayer.zIndex) >= 50, 'z=' + helpLayer.zIndex);
 
 
+  /* ---------- 2.55 负现金时事件选项必须可点（回归：曾因 o.cost > s.money 软锁） ---------- */
+  var negEvent = await evalJs(`(function () {
+    var out = {};
+    var s = GD.getState();
+    var keep = { phase: s.phase, event: s.event, money: s.money, project: s.project, lastEvent: s.lastEvent };
+    /* 点击后 handler 会立刻 UI.render()，而这时 project 是假的、会崩。
+     * 这里把 render 临时打桩，只验证「按钮可点 + 事件被答掉」。 */
+    var origRender = GD.UI.render;
+    try {
+      s.phase = 'event';
+      s.money = -5000;
+      s.project = { eventsDone: 0, progress: 0.3, cost: 1000, quality: 0, salesPct: 0, mode: 'normal' };
+      s.event = {
+        title: '媒体想提前试玩',
+        body: '一家媒体打来电话，说想拿试玩版做一期前瞻。',
+        options: [
+          { label: '给他们试玩', cost: 10000, quality: 0, progress: 0, sales: 10, tip: '$10,000，销量 +10%' },
+          { label: '婉拒', cost: 0, quality: 0, progress: 0, sales: -3, tip: '销量 −3%' }
+        ]
+      };
+      GD.UI.render = function () { };
+      origRender.call(GD.UI);
+      var btns = document.querySelectorAll('#event .choice');
+      out.total = btns.length;
+      out.disabled = document.querySelectorAll('#event .choice[disabled]').length;
+      var freeBtn = null;
+      btns.forEach(function (b) { if ((b.textContent || '').indexOf('婉拒') >= 0) freeBtn = b; });
+      out.freeDisabled = freeBtn ? freeBtn.disabled : 'missing';
+      if (freeBtn) freeBtn.click();
+      out.resolved = s.phase !== 'event';
+      out.choice = s.lastEvent && s.lastEvent.choice;
+    } catch (e) { out.err = String((e && e.message) || e); }
+    GD.UI.render = origRender;
+    s.phase = keep.phase; s.event = keep.event; s.money = keep.money;
+    s.project = keep.project; s.lastEvent = keep.lastEvent;
+    origRender.call(GD.UI);
+    return out;
+  })()`);
+  check('负现金时事件仍有可点选项', !negEvent.err && negEvent.total === 2 && negEvent.freeDisabled === false,
+    negEvent.err || ('total=' + negEvent.total + ' freeDisabled=' + negEvent.freeDisabled));
+  check('付费选项在负现金时置灰', negEvent.disabled === 1, 'disabled=' + negEvent.disabled);
+  check('点免费选项能关掉事件', negEvent.resolved === true && negEvent.choice === '婉拒',
+    'resolved=' + negEvent.resolved + ' choice=' + negEvent.choice);
+
   /* ---------- 3. 立项 ---------- */
   var moneyBefore = await evalJs(`GD.getState().money`);
   await evalJs(`document.querySelector('[data-act="go"]').click()`);

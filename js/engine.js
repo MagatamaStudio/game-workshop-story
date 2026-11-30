@@ -1879,13 +1879,14 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  E.chooseEvent = function (s, index) {
+  E.chooseEvent = function (s, index, force) {
     if (s.phase !== 'event' || !s.event) return false;
     var opt = s.event.options[index];
     if (!opt) return false;
     /* 只有「要花钱且钱不够」才拦。零成本选项永远可选 ——
      * 否则现金一旦为负，连免费选项都会被判成买不起，事件永远答不了，游戏软锁。 */
-    if (opt.cost > 0 && s.money < opt.cost) return false;
+    /* force=true 时允许赊账（兜底路径用，避免事件永远挂着） */
+    if (!force && opt.cost > 0 && s.money < opt.cost) return false;
 
     s.money -= opt.cost;
     s.project.cost += opt.cost;
@@ -1905,7 +1906,8 @@
     var o = s.micro.item.options[index];
     if (!o) return false;
     var cost = o.cost || 0;
-    if (cost > s.money) return false;
+    /* 0 成本选项永远可选：否则现金为负时小决定也点不动 */
+    if (cost > 0 && s.money < cost) return false;
 
     s.money -= cost;
     s.project.cost += cost;
@@ -2241,6 +2243,23 @@
         out.push({ type: 'research', item: ra });
       }
     }
+
+  if (s.phase === 'event' && s.event) {
+    /* 兜底：万一没有任何可选项（例如以后加了全付费事件而玩家没钱），
+     * 自动挑最便宜的，绝不让事件永远挂着把游戏锁死。 */
+    var anyAffordable = false;
+    for (var oi = 0; oi < s.event.options.length; oi++) {
+      var oc = s.event.options[oi].cost || 0;
+      if (oc === 0 || s.money >= oc) { anyAffordable = true; break; }
+    }
+    if (!anyAffordable) {
+      var bestOpt = 0;
+      for (var bi = 1; bi < s.event.options.length; bi++) {
+        if ((s.event.options[bi].cost || 0) < (s.event.options[bestOpt].cost || 0)) bestOpt = bi;
+      }
+      E.chooseEvent(s, bestOpt, true);
+    }
+  }
 
     if (s.phase === 'developing') {
       var mode = BAL.modes[s.project.mode] || BAL.modes.normal;
