@@ -125,6 +125,74 @@ docs/            设计文档与截图
 
 引擎与界面完全分离：`engine.js` 不碰 DOM，所以能在 Node 里跑完整 30 年模拟（`balance.js` 就是这么做平衡验证的）。
 
+## 多语言（规划中）
+
+**当前状态：只有简体中文。** 代码里没有任何 i18n 基础设施，所有文案都是内联中文字面量。
+
+### 文案量（实测）
+
+| 位置 | 汉字数 | 字符串字面量 |
+|---|---|---|
+| `js/config.js`（数据表） | 8,231 | 962 |
+| `js/engine.js`（开发日志 / 结局 / 事件结算） | 4,310 | 31 |
+| `js/ui.js`（界面 / 提示） | 3,670 | 531（其中 365 处是 `'作品 ' + n + ' 部'` 这类拼接） |
+| `index.html` | 56 | 9 |
+| **合计** | **约 16,300 字** | **约 1,550 条** |
+
+### 设计：语言包覆盖，不改数据结构
+
+所有数据表都有稳定 `id`，所以翻译可以按 id 挂载，`js/config.js` 保持中文作为**唯一真源**：
+
+```
+js/config.js        中文原文（不改）
+js/i18n/en.js       GD.I18N.en = { genre: { rpg: { name, desc } }, event: {...}, ui: {...} }
+js/i18n/ja.js / ru.js  同结构
+js/i18n/index.js    T(key, vars) + setLocale(lang)，缺 key 自动回退中文
+```
+
+`setLocale()` 启动时给各数据表拍一份中文快照，切换时按 id 覆盖 `name / desc / title / body / tip / label / lines` 等文本字段；切回中文从快照还原。
+
+### 待翻译的 id 清单
+
+| 表 | 数量 | 字段 | 示例 id |
+|---|---|---|---|
+| `genres` 类型 | 10 | name, desc | `rpg`, `action`, `shooter` … |
+| `themes` 题材 | 10 | name, desc | `fantasy`, `scifi`, `medieval` … |
+| `events` 开发事件 | 30 | title, body, 选项 label/tip | `inspire`, `preview`, `crash` … |
+| `micro` 小决定 | 8 | text, 选项 label/tip | `polish`, `art`, `cut` … |
+| `research` 研究 | 48 | name, desc | `toolchain`, `engine`, `aifirst` … |
+| `gear` 设备 | 48 | name, desc | `ergochair`, `dblmon`, `renderfarm` … |
+| `traits` 特质 | 20 | name, desc | `nightowl`, `perfection`, `genius` … |
+| `critics` 评委 | 4 | name, tag, **80 句台词** | `chen`, `lin2`, `ya2`, `k` |
+| `platforms` 平台 | 25 | name, brand, sub | `arc72`, `l3`, `icd` … |
+| `rivals` 对手 | 6 | name | `old`, `white`, `seven` … |
+| `declarations` 宣言 | 4 + 4 | name, desc, tip | `garage`, `makewhat` … |
+| `awardCats` 奖项 | 6 | name, short | `goty`, `art`, `script` … |
+| `marketing` 宣发 | 6 | name, desc | `streamer`, `esports` … |
+| `customTemplates` 自定时代 | 12 | name, desc | `burst`, `craft`, `chaos` … |
+| `STAT_NAMES` 属性名 | 5 | 值 | `code`=程序, `script`=剧本, `art`=美术, `audio`=音效, `speed`=速度 |
+| `ui` 界面文案 | 约 900 | — | 见 `js/ui.js` |
+
+### 翻译时必须注意的四点
+
+1. **俄语复数**：`作品 5 部` 在俄语有三种词形（1 работа / 2 работы / 5 работ），`T()` 必须支持 `{ one, few, many }` 这类 plural map。
+2. **文本会变长**：英文长 30–50%，俄文长 50–100%。宣发 chip、页签、`max-width: 220px` 的卡片都会溢出，需要允许换行并重新测布局。
+3. **平台名是中文谐音梗**：雅达瑞 / 天任 / 世加 / 索妮 / 微硬 / 平果（对应 Atari / Nintendo / Sega / Sony / Microsoft / Apple），不能直译，每种语言得重新造谐音。
+4. **存档里存了本地化文字**：`h.platformLabel`、`lastResult.name` 会把当时的语言写进存档，切语言后旧档还是旧文字。翻译接入时需要改成存 `platformId`，显示时再查表。
+
+### 分阶段
+
+| 阶段 | 内容 | 估时 |
+|---|---|---|
+| 0 地基 | `T()` / `setLocale()` / 快照还原 / 设置页语言下拉 / 缺 key 回退 | 0.5 天 |
+| 1 界面 | `js/ui.js` 全部换成 `T()`，加 key 对齐测试 | 1.5 天 |
+| 2 内容 | 事件 / 研究 / 设备 / 特质 / 模板等约 600 条 | 每语言 2–3 天 |
+| 3 文风 | 80 句评委台词、30 条开发日志、结局标题、平台谐音名（机翻救不了） | 每语言 1 天 |
+| 4 布局 | 俄语压力测试、换行、字号、溢出断言 | 1 天 |
+| 5 格式化 | 日期 `1972 年 3 月` → `Mar 1972` / `март 1972`，金额按 locale | 0.5 天 |
+
+**建议顺序：先英文**（受众最多、能暴露全部地基问题），日文次之（文化调性要求最高，最需要人工），俄文最后（最长，天然压测布局）。
+
 ## 分支
 
 | 分支 | 内容 |
