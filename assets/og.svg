@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="游戏工坊物语 Game Workshop Story">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf8f2"/>
+      <stop offset="1" stop-color="#f2ece0"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd79a" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffb454" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="1030" cy="110" r="320" fill="url(#glow)"/>
+
+  <!-- 像素网格，很淡 -->
+  <g stroke="#2b2118" stroke-opacity="0.045" stroke-width="1">
+    <path d="M0 90H1200M0 180H1200M0 270H1200M0 360H1200M0 450H1200M0 540H1200"/>
+    <path d="M90 0V630M180 0V630M270 0V630M360 0V630M450 0V630M540 0V630M630 0V630M720 0V630M810 0V630M900 0V630M990 0V630M1080 0V630M1170 0V630"/>
+  </g>
+
+  <!-- 图标（与 logo.svg 同一套图形） -->
+  <g transform="translate(110,158) scale(4.6)">
+    <rect x="0.5" y="0.5" width="63" height="63" rx="13" fill="#f7f4ee" stroke="#2b2118" stroke-width="1"/>
+    <rect x="7" y="13" width="44" height="31" rx="3" fill="#ffb454" stroke="#2b2118" stroke-width="1"/>
+    <rect x="12" y="18" width="34" height="19" fill="#2b2118"/>
+    <rect x="14" y="20" width="5" height="2" fill="#4a3a2a"/>
+    <rect x="19" y="22" width="4" height="6" fill="#ffb454"/>
+    <rect x="33" y="22" width="4" height="6" fill="#ffb454"/>
+    <rect x="25" y="32" width="6" height="2" fill="#ffb454"/>
+    <rect x="23" y="30" width="2" height="2" fill="#ffb454"/>
+    <rect x="31" y="30" width="2" height="2" fill="#ffb454"/>
+    <rect x="27" y="44" width="4" height="6" fill="#2b2118"/>
+    <rect x="20" y="50" width="18" height="3" rx="1.5" fill="#2b2118"/>
+  </g>
+
+  <!-- 文案 -->
+  <g font-family="'Microsoft YaHei','PingFang SC',sans-serif">
+    <text x="470" y="285" font-size="88" font-weight="700" fill="#2b2118" letter-spacing="3">游戏工坊物语</text>
+    <text x="472" y="348" font-size="32" fill="#ff8f4c" font-family="'Cascadia Code',Consolas,monospace" letter-spacing="6">GAME WORKSHOP STORY</text>
+    <text x="472" y="418" font-size="26" fill="#6f6353">1972 年起，从一间车库做到独栋总部</text>
+    <text x="472" y="458" font-size="26" fill="#6f6353">做游戏 · 等评审打分 · 看它卖多少</text>
+  </g>
+
+  <rect x="472" y="498" width="112" height="4" fill="#ffb454"/>
+  <text x="472" y="545" font-size="21" fill="#a2937f" font-family="'Cascadia Code',Consolas,monospace">pixel studio management sim · 纯静态 · 零依赖</text>
+
+  <g fill="#ffb454" opacity="0.45">
+    <rect x="1046" y="516" width="9" height="9"/>
+    <rect x="1061" y="516" width="9" height="9"/>
+    <rect x="1076" y="516" width="9" height="9"/>
+    <rect x="1091" y="516" width="9" height="9"/>
+    <rect x="1106" y="516" width="9" height="9"/>
+  </g>
+</svg>

@@ -95,7 +95,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 
 .hud-left { display: flex; flex-direction: column; gap: 2px; }
-.studio { font-size: 16px; font-weight: 700; letter-spacing: .5px; }
+.studio { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; letter-spacing: .5px; }
 .platform { font-size: 11px; color: var(--dim2); }
 .platform b { color: var(--accent); font-family: var(--mono); }
 
@@ -1739,3 +1739,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .set-row b { min-width: 88px; color: var(--accent); font-weight: 600; }
 .set-row span { flex: 1; color: var(--dim); font-size: 11.5px; }
 .ghost.tiny.danger { color: var(--bad, #d05); border-color: var(--bad, #d05); }
+
+/* ---------------- 品牌标志 ---------------- */
+.studio-logo { width: 26px; height: 26px; flex: none; image-rendering: pixelated; }

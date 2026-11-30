@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" shape-rendering="crispEdges" role="img" aria-label="游戏工坊物语">
+  <!-- 游戏工坊物语 · 图标：一台笑着的橙色 CRT -->
+  <rect x="0.5" y="0.5" width="63" height="63" rx="13" fill="#f7f4ee" stroke="#2b2118" stroke-width="1"/>
+
+
+  <!-- 显示器外壳 -->
+  <rect x="7" y="13" width="44" height="31" rx="3" fill="#ffb454" stroke="#2b2118" stroke-width="1"/>
+  <!-- 屏幕 -->
+  <rect x="12" y="18" width="34" height="19" fill="#2b2118"/>
+  <!-- 屏幕左上反光 -->
+  <rect x="14" y="20" width="5" height="2" fill="#4a3a2a"/>
+
+  <!-- 笑脸：两只方眼靠拢，下面一个上扬的笑 -->
+  <rect x="19" y="22" width="4" height="6" fill="#ffb454"/>
+  <rect x="33" y="22" width="4" height="6" fill="#ffb454"/>
+  <rect x="25" y="32" width="6" height="2" fill="#ffb454"/>
+  <rect x="23" y="30" width="2" height="2" fill="#ffb454"/>
+  <rect x="31" y="30" width="2" height="2" fill="#ffb454"/>
+
+  <!-- 支架与底座 -->
+  <rect x="27" y="44" width="4" height="6" fill="#2b2118"/>
+  <rect x="20" y="50" width="18" height="3" rx="1.5" fill="#2b2118"/>
+</svg>
