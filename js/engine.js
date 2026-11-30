@@ -1976,6 +1976,8 @@
     var doy = E.dayOfYear(day);
     var month = Math.floor(doy / 30) + 1;
     var date = (doy % 30) + 1;
+    /* 日期格式随语言变：中文「1972 年 1 月 1 日」/ 英文「Jan 1, 1972」/ 日文「1972年1月1日」/ 俄文「1 янв 1972」 */
+    if (GD.I18N && GD.I18N.dateString) return GD.I18N.dateString(year, month, date);
     return year + ' 年 ' + month + ' 月 ' + date + ' 日';
   };
 

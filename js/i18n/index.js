@@ -47,6 +47,8 @@
   function buildIndex() {
     refs = [];
 
+    (GD.ROSTER || []).forEach(function (st) { push('staff.' + st.id + '.name', st, 'name'); });
+
     (GD.GENRES || []).forEach(function (g) { push('genre.' + g.id + '.name', g, 'name'); });
     (GD.THEMES || []).forEach(function (t) { push('theme.' + t.id + '.name', t, 'name'); });
 
@@ -199,6 +201,8 @@
   /* 初始化：建索引、拍快照。必须在 config 加载之后调用一次。 */
   GD.I18N.init = function () {
     buildIndex();
+    /* 关键：立刻应用默认语言包，否则 T() 查不到任何 key（dict 是空的） */
+    applyPack(GD.I18N[FALLBACK] || {});
     var saved = null;
     try { saved = localStorage.getItem(STORE_KEY); } catch (e) { }
     return saved || FALLBACK;
@@ -212,6 +216,7 @@
       applyPack(GD.I18N.zh || {});
       saveLang(FALLBACK);
       setHtmlLang('zh-CN');
+      if (GD.I18N.applyDom) GD.I18N.applyDom();
       if (done) done(true);
       return;
     }
@@ -226,8 +231,22 @@
       applyPack(GD.I18N[lang]);
       saveLang(lang);
       setHtmlLang(lang);
+      if (GD.I18N.applyDom) GD.I18N.applyDom();
       if (done) done(true);
     });
+  };
+
+  /* 日期格式化：中文「1972 年 1 月 1 日」/ 英文「Jan 1, 1972」/ 日文「1972年1月1日」/ 俄文「1 янв 1972」 */
+  GD.I18N.dateString = function (year, month, date) {
+    var monKey = "ui.month." + month;
+    var mon = GD.I18N.T(monKey);
+    if (mon === monKey) mon = month + " 月";
+    switch (current) {
+      case "en": return mon + " " + date + ", " + year;
+      case "ru": return date + " " + mon + " " + year;
+      case "ja": return year + "年" + mon + date + "日";
+      default: return year + " 年 " + month + " 月 " + date + " 日";
+    }
   };
 
   /* T(key, vars) —— 界面文案用；没翻译就原样返回 key */

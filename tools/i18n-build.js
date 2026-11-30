@@ -27,6 +27,7 @@ if (!fs.existsSync(SRC)) {
 fs.mkdirSync(OUT, { recursive: true });
 
 const dicts = {};
+let uiStats = 0;
 const stats = [];
 
 LANGS.forEach(lang => {
@@ -57,6 +58,27 @@ LANGS.forEach(lang => {
     });
   });
 
+  /* 界面文案（ui.js 提取出来的）单放一个目录，一起合进语言包 */
+  var uiFile = path.join(SRC, "_ui", "ui-" + lang + ".json");
+  if (fs.existsSync(uiFile)) {
+    try {
+      JSON.parse("[]");
+      var uiArr = JSON.parse(fs.readFileSync(uiFile, "utf8"));
+      var uiN = 0;
+      uiArr.forEach(function (e) {
+        if (!e || !e.key) return;
+        var v = e.translation;
+        if (v == null || !String(v).length) return;
+        dict[e.key] = String(v);
+        uiN++;
+      });
+      uiStats = uiN;
+    } catch (err) {
+      console.error("  ✗ _ui/ui-" + lang + ".json 解析失败：" + err.message);
+      process.exitCode = 1;
+    }
+  }
+
   dicts[lang] = dict;
   const src = '/* 自动生成，勿手改 —— 由 tools/i18n-build.js 从翻译 JSON 编译 */\n' +
     'window.GD = window.GD || {};\n' +
@@ -64,13 +86,14 @@ LANGS.forEach(lang => {
     'GD.I18N[' + JSON.stringify(lang) + '] = ' + JSON.stringify(dict) + ';\n';
 
   fs.writeFileSync(path.join(OUT, lang + '.js'), src, 'utf8');
-  stats.push({ lang, keys: Object.keys(dict).length, bytes: Buffer.byteLength(src), dup, empty });
+  stats.push({ lang, keys: Object.keys(dict).length, ui: uiStats, bytes: Buffer.byteLength(src), dup, empty });
+  uiStats = 0;
 });
 
 console.log('\n语言包已生成到 js/i18n/');
 console.log('  语言   条数    体积');
 stats.forEach(s => {
-  console.log('  ' + s.lang.padEnd(6) + String(s.keys).padEnd(7) + (s.bytes / 1024).toFixed(1) + ' KB' +
+  console.log('  ' + s.lang.padEnd(6) + String(s.keys).padEnd(7) + (s.bytes / 1024).toFixed(1) + ' KB' + (s.ui ? '（含界面 ' + s.ui + '）' : '') +
     (s.dup ? '  · 重复 key ' + s.dup : '') + (s.empty ? '  · 空译文 ' + s.empty : ''));
 });
 

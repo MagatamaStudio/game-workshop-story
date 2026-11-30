@@ -17,6 +17,14 @@
   };
 
   function byId(id) { return document.getElementById(id); }
+
+  /* 员工名随语言变；没有对应语言包 key 时回退原名 */
+  function staffName(st) {
+    if (!st) return '';
+    var k = 'staff.' + st.id + '.name';
+    var v = (GD.I18N && GD.I18N.T) ? GD.I18N.T(k) : k;
+    return v === k ? (st.name || '') : v;
+  }
   function esc(v) { return String(v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function money(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
   function num(n) { return Math.round(n).toLocaleString('en-US'); }
@@ -112,7 +120,7 @@
         '<div class="desk-body">' +
           '<div class="avatar">' + avatarSvg(st.seed) + '</div>' +
           '<div class="desk-info">' +
-            '<div class="desk-name">' + esc(st.name) + ' <span class="lv">Lv ' + st.level + '</span></div>' +
+            '<div class="desk-name">' + esc(staffName(st)) + ' <span class="lv">Lv ' + st.level + '</span></div>' +
             '<div class="desk-role">' + esc(GD.STAT_NAMES[st.role]) + '</div>' +
             '<div class="desk-stats">' + esc(topStats(st)) + '</div>' +
           '</div>' +
@@ -136,8 +144,8 @@
         var nb = E.newCompany(s, rebuildId);
         if (nb && nb.ok) {
           GD.SFX.award();
-          UI.toast('🏢 新公司开张：' + nb.declaration.name + ' · 起始资金 ' + money(nb.money) +
-            ' · 粉丝 ' + num(nb.fans));
+          UI.toast(GD.I18N.T('ui.0001') + nb.declaration.name + GD.I18N.T('ui.0002') + money(nb.money) +
+            GD.I18N.T('ui.0003') + num(nb.fans));
           ui.bankStep = 1;
           ui.phase = null;
           ui.planSig = '';
@@ -172,15 +180,15 @@
         var bb = E.buyback(s, buybackId);
         if (bb.ok) {
           GD.SFX.award();
-          UI.toast('🏷 买回了「' + bb.brand.name + '」，花 ' + money(bb.cost) + '。它重新归到旗下。');
+          UI.toast(GD.I18N.T('ui.0004') + bb.brand.name + GD.I18N.T('ui.0005') + money(bb.cost) + GD.I18N.T('ui.0006'));
           if (hooks.onSave) hooks.onSave();
           renderIndustry();
           UI.render();
         } else {
           GD.SFX.bad();
-          el.hint.textContent = bb.reason === 'poor' ? '钱不够，要 ' + money(bb.cost) + '。'
-            : bb.reason === 'not-lost' ? '这家不是从你这儿脱离的子公司。'
-              : '现在买不回来。';
+          el.hint.textContent = bb.reason === 'poor' ? GD.I18N.T('ui.0007') + money(bb.cost) + GD.I18N.T('ui.0008')
+            : bb.reason === 'not-lost' ? GD.I18N.T('ui.0009')
+              : GD.I18N.T('ui.0010');
         }
         return;
       }
@@ -189,15 +197,15 @@
         var ar = E.acquire(s, acqId);
         if (ar.ok) {
           GD.SFX.award();
-          UI.toast('🤝 收购了 ' + ar.brand.name + '：粉丝 +' + num(ar.fans) + '，他们以后不再参赛');
+          UI.toast(GD.I18N.T('ui.0011') + ar.brand.name + GD.I18N.T('ui.0012') + num(ar.fans) + GD.I18N.T('ui.0013'));
           if (hooks.onSave) hooks.onSave();
           renderIndustry();
           UI.render();
         } else {
           GD.SFX.bad();
-          UI.toast(ar.reason === 'fans' ? '粉丝太少，对方不卖 —— 需要 ' + num(GD.BAL.acquireFansMin)
-            : ar.reason === 'poor' ? '钱不够，需要 ' + money(ar.cost)
-              : '现在还不能收购');
+          UI.toast(ar.reason === 'fans' ? GD.I18N.T('ui.0014') + num(GD.BAL.acquireFansMin)
+            : ar.reason === 'poor' ? GD.I18N.T('ui.0015') + money(ar.cost)
+              : GD.I18N.T('ui.0016'));
         }
         return;
       }
@@ -207,19 +215,19 @@
         var pr = E.poach(s, parts[0], Number(parts[1]));
         if (pr.ok) {
           GD.SFX.poach();
-          UI.toast('📥 挖来了 ' + pr.member.name + '（' + GD.STAT_NAMES[pr.member.role] + ' ' +
-            pr.member.stats[pr.member.role] + '），签字费 ' + money(pr.cost));
+          UI.toast(GD.I18N.T('ui.0017') + pr.member.name + GD.I18N.T('ui.0018') + GD.STAT_NAMES[pr.member.role] + ' ' +
+            pr.member.stats[pr.member.role] + GD.I18N.T('ui.0019') + money(pr.cost));
         } else if (pr.reason === 'refused') {
           GD.SFX.poachFail();
-          UI.toast('被回绝了：' + pr.member.name + ' 决定留下，违约金 ' +
+          UI.toast(GD.I18N.T('ui.0020') + pr.member.name + GD.I18N.T('ui.0021') +
             money(Math.round(pr.cost * GD.POACH.failKeep)));
         } else if (pr.reason === 'no-seat') {
           GD.SFX.bad();
-          UI.toast('没有空工位 —— 先去团队面板扩建办公室');
+          UI.toast(GD.I18N.T('ui.0022'));
           return;
         } else if (pr.reason === 'poor') {
           GD.SFX.bad();
-          UI.toast('钱不够，挖人需要 ' + money(pr.cost));
+          UI.toast(GD.I18N.T('ui.0023') + money(pr.cost));
           return;
         } else {
           GD.SFX.bad();
@@ -255,7 +263,7 @@
           GD.SFX.expand();
           if (E.roomIndex(s) > beforeIdx) {
             var newRoom = E.room(s);
-            UI.toast('🏢 搬进「' + newRoom.name + '」· ' + newRoom.desc);
+            UI.toast(GD.I18N.T('ui.0024') + newRoom.name + GD.I18N.T('ui.0025') + newRoom.desc);
           }
           if (!el.research.hidden) renderResearch();
           if (!el.team.hidden) renderTeam();
@@ -290,9 +298,9 @@
         if (pr.ok) {
           GD.SFX.coin();
           ui.portIdx = null;
-          UI.toast('📦 《' + pr.title + '》移植到 ' + E.platformLabel(pr.to) +
-            '：卖 ' + num(pr.copies) + ' 份，进账 ' + money(pr.revenue) +
-            '（花了 ' + money(pr.cost) + '）');
+          UI.toast(GD.I18N.T('ui.0026') + pr.title + GD.I18N.T('ui.0027') + E.platformLabel(pr.to) +
+            GD.I18N.T('ui.0028') + num(pr.copies) + GD.I18N.T('ui.0029') + money(pr.revenue) +
+            GD.I18N.T('ui.0030') + money(pr.cost) + GD.I18N.T('ui.0031'));
           renderArchive();
           if (hooks.onSave) hooks.onSave();
           UI.render();
@@ -300,10 +308,10 @@
           GD.SFX.bad();
           ui.portIdx = null;
           renderArchive();
-          var msg = pr.reason === 'money' ? '钱不够（要 ' + money(pr.cost) + '）。'
-            : pr.reason === 'too-new' ? '这部作品还太新，先在原平台放几年。'
-              : pr.reason === 'phase' ? '只能在企划阶段移植。'
-                : '这个平台不行。';
+          var msg = pr.reason === 'money' ? GD.I18N.T('ui.0032') + money(pr.cost) + GD.I18N.T('ui.0033')
+            : pr.reason === 'too-new' ? GD.I18N.T('ui.0034')
+              : pr.reason === 'phase' ? GD.I18N.T('ui.0035')
+                : GD.I18N.T('ui.0036');
           el.hint.textContent = msg;
         }
         return;
@@ -338,16 +346,16 @@
         var tr = E.trainStaff(s, trainId);
         if (tr.ok) {
           GD.SFX.hire();
-          UI.toast('🎓 ' + tr.name + ' 特训完：' + tr.gained.join('、') + '（花 ' + money(tr.cost) + '）');
+          UI.toast('🎓 ' + tr.name + GD.I18N.T('ui.0037') + tr.gained.join(GD.I18N.T('ui.0038')) + GD.I18N.T('ui.0039') + money(tr.cost) + GD.I18N.T('ui.0031'));
           renderTeam();
           if (hooks.onSave) hooks.onSave();
           UI.render();
         } else {
           GD.SFX.bad();
-          el.hint.textContent = tr.reason === 'poor' ? '钱不够，要 ' + money(tr.cost) + '。'
-            : tr.reason === 'done' ? '这轮已经练过了，做完下一部再说。'
-              : tr.reason === 'max' ? '已经到顶了。'
-                : '现在不能培训。';
+          el.hint.textContent = tr.reason === 'poor' ? GD.I18N.T('ui.0007') + money(tr.cost) + GD.I18N.T('ui.0008')
+            : tr.reason === 'done' ? GD.I18N.T('ui.0040')
+              : tr.reason === 'max' ? GD.I18N.T('ui.0041')
+                : GD.I18N.T('ui.0042');
         }
         return;
       }
@@ -356,14 +364,14 @@
         var fr = E.fireStaff(s, fireId);
         if (fr.ok) {
           GD.SFX.bad();
-          UI.toast('👋 ' + fr.name + ' 收拾东西走了，遣散费 ' + money(fr.cost));
+          UI.toast('👋 ' + fr.name + GD.I18N.T('ui.0043') + money(fr.cost));
           renderTeam();
           if (hooks.onSave) hooks.onSave();
           UI.render();
         } else {
           GD.SFX.bad();
-          if (fr.reason === 'money') el.hint.textContent = '遣散费不够（要 ' + money(fr.cost) + '）。';
-          else if (fr.reason === 'last') el.hint.textContent = '最后一个人不能解雇，否则没人开工。';
+          if (fr.reason === 'money') el.hint.textContent = GD.I18N.T('ui.0044') + money(fr.cost) + GD.I18N.T('ui.0033');
+          else if (fr.reason === 'last') el.hint.textContent = GD.I18N.T('ui.0045');
         }
         return;
       }
@@ -372,7 +380,7 @@
         writeSlowToast(ui.slowToast);
         GD.SFX.click();
         renderHelp();
-        UI.toast(ui.slowToast ? '已切成慢速（停 8 秒）' : '已切回常规速度');
+        UI.toast(ui.slowToast ? GD.I18N.T('ui.0046') : GD.I18N.T('ui.0047'));
         return;
       }
       var mktId = t.getAttribute('data-mkt');
@@ -380,15 +388,15 @@
         var mr = E.doMarketing(s, mktId);
         if (mr.ok) {
           GD.SFX.coin();
-          UI.toast('宣发：' + mr.act.name + '（花 ' + money(mr.act.cost) +
-            '，余下每周销量 ×' + s.sales.marketMul.toFixed(2) + '）');
+          UI.toast(GD.I18N.T('ui.0048') + mr.act.name + GD.I18N.T('ui.0039') + money(mr.act.cost) +
+            GD.I18N.T('ui.0049') + s.sales.marketMul.toFixed(2) + GD.I18N.T('ui.0031'));
           renderInlineMarketing();
           if (hooks.onSave) hooks.onSave();
         } else {
           GD.SFX.bad();
-          el.hint.textContent = mr.reason === 'poor' ? '钱不够，要 ' + money(mr.cost) + '。'
-            : mr.reason === 'used' ? '这个宣发已经用完了。'
-              : '现在不能宣发。';
+          el.hint.textContent = mr.reason === 'poor' ? GD.I18N.T('ui.0007') + money(mr.cost) + GD.I18N.T('ui.0008')
+            : mr.reason === 'used' ? GD.I18N.T('ui.0050')
+              : GD.I18N.T('ui.0051');
         }
         return;
       }
@@ -396,7 +404,8 @@
       if (langAttr) {
         GD.SFX.click();
         GD.I18N.setLocale(langAttr, function (ok) {
-          if (!ok) UI.toast("语言包加载失败，已回退中文");
+          if (!ok) UI.toast(GD.I18N.T("ui.0052"));
+          if (GD.I18N.applyDom) GD.I18N.applyDom();
           renderSettings();
           UI.rebuild();
           if (hooks.onSave) hooks.onSave();
@@ -413,14 +422,14 @@
         var st = GD.SFX.cycle();
         GD.SFX.click();
         renderSettings();
-        UI.toast('音量：' + st.label);
+        UI.toast(GD.I18N.T('ui.0053') + st.label);
         return;
       }
       if (panelAct === 'set-bgm') {
         GD.SFX.setBgm(!GD.SFX.bgmEnabled());
         GD.SFX.click();
         renderSettings();
-        UI.toast(GD.SFX.bgmEnabled() ? '背景音乐：开' : '背景音乐：关');
+        UI.toast(GD.SFX.bgmEnabled() ? GD.I18N.T('ui.0054') : GD.I18N.T('ui.0055'));
         return;
       }
       /* ---- 多存档槽 ---- */
@@ -433,7 +442,7 @@
       if (slotSaveIdx != null) {
         if (slotSave(Number(slotSaveIdx))) {
           GD.SFX.coin();
-          UI.toast('已存到槽 ' + (Number(slotSaveIdx) + 1));
+          UI.toast(GD.I18N.T('ui.0056') + (Number(slotSaveIdx) + 1));
           renderSettings();
           if (hooks.onSave) hooks.onSave();
         } else { GD.SFX.bad(); }
@@ -443,8 +452,8 @@
       if (slotLoadIdx != null) {
         if (slotLoad(Number(slotLoadIdx))) {
           GD.SFX.coin();
-          UI.toast('已读取槽 ' + (Number(slotLoadIdx) + 1));
-        } else { GD.SFX.bad(); UI.toast('这个槽读不出来'); }
+          UI.toast(GD.I18N.T('ui.0057') + (Number(slotLoadIdx) + 1));
+        } else { GD.SFX.bad(); UI.toast(GD.I18N.T('ui.0058')); }
         return;
       }
       var slotDelIdx = t.getAttribute('data-slot-del');
@@ -456,16 +465,16 @@
       }
       if (panelAct === 'slot-import') {
         var impText = null;
-        try { impText = window.prompt('粘贴存档文本：'); } catch (e) { impText = null; }
+        try { impText = window.prompt(GD.I18N.T('ui.0059')); } catch (e) { impText = null; }
         if (impText) {
           var impRes = slotImport(impText.trim());
           if (impRes.ok) {
             GD.SFX.coin();
-            UI.toast('已导入到一个空槽');
+            UI.toast(GD.I18N.T('ui.0060'));
             renderSettings();
           } else {
             GD.SFX.bad();
-            UI.toast(impRes.reason === 'full' ? '槽位满了，先删一个' : '这段文本不是有效存档');
+            UI.toast(impRes.reason === 'full' ? GD.I18N.T('ui.0061') : GD.I18N.T('ui.0062'));
           }
         }
         return;
@@ -496,8 +505,8 @@
         }
         window.GD_SAVE_TEXT = text;   // 兜底：控制台 GD_SAVE_TEXT 可取
         GD.SFX.coin();
-        UI.toast(copied ? '存档已复制到剪贴板（也存进了 GD_SAVE_TEXT）'
-          : '存档已存进 GD_SAVE_TEXT，控制台复制即可');
+        UI.toast(copied ? GD.I18N.T('ui.0063')
+          : GD.I18N.T('ui.0064'));
         renderSettings();
         return;
       }
@@ -506,7 +515,7 @@
           ui.confirmReset = true;
           GD.SFX.bad();
           renderSettings();
-          UI.toast('再点一次「确认重开」就会清空存档，从 1972 重来。');
+          UI.toast(GD.I18N.T('ui.0065'));
           return;
         }
         ui.confirmReset = false;
@@ -540,16 +549,16 @@
         var lp = E.launchPlatform(s, ui.mpPick || { budget: 'normal', price: 'mid', cut: 'normal' });
         if (lp.ok) {
           GD.SFX.researchDone();
-          UI.toast('🛰 平台发布：' + lp.mp.name + ' · 装机 ' + lp.mp.install + ' 万，投入 ' + money(lp.cost));
+          UI.toast(GD.I18N.T('ui.0066') + lp.mp.name + GD.I18N.T('ui.0067') + lp.mp.install + GD.I18N.T('ui.0068') + money(lp.cost));
           ui.planSig = '';
           if (hooks.onSave) hooks.onSave();
           renderIndustry();
           UI.render();
         } else {
           GD.SFX.bad();
-          UI.toast(lp.reason === 'early' ? '还没到能自研平台的年份'
-            : lp.reason === 'poor' ? '钱不够，需要 ' + money(lp.cost)
-              : '已经有一个平台了');
+          UI.toast(lp.reason === 'early' ? GD.I18N.T('ui.0069')
+            : lp.reason === 'poor' ? GD.I18N.T('ui.0015') + money(lp.cost)
+              : GD.I18N.T('ui.0070'));
         }
         return;
       }
@@ -570,7 +579,7 @@
         if (E.expandOffice(s)) {
           GD.SFX.expand(); renderTeam();
           var roomNow = E.room(s);
-          if (E.roomIndex(s) > roomBefore) UI.toast('🏢 搬进「' + roomNow.name + '」· ' + roomNow.desc);
+          if (E.roomIndex(s) > roomBefore) UI.toast(GD.I18N.T('ui.0024') + roomNow.name + GD.I18N.T('ui.0025') + roomNow.desc);
           if (hooks.onSave) hooks.onSave();
         } else { GD.SFX.bad(); }
         return;
@@ -581,14 +590,14 @@
         var cr = E.pickCustomCard(s, Number(customIdx));
         if (cr.ok) {
           GD.SFX.award();
-          UI.toast('📜 自定规则生效：' + cr.rule.code + ' ' + cr.rule.name +
-            '（' + effText(cr.rule.eff) + '）· 花 ' + cr.cost + ' 影响力');
+          UI.toast(GD.I18N.T('ui.0071') + cr.rule.code + ' ' + cr.rule.name +
+            GD.I18N.T('ui.0018') + effText(cr.rule.eff) + GD.I18N.T('ui.0072') + cr.cost + GD.I18N.T('ui.0073'));
           renderIndustry();
           if (hooks.onSave) hooks.onSave();
           UI.render();
         } else {
           GD.SFX.bad();
-          el.hint.textContent = '影响力不够（要 ' + GD.CUSTOM.pickCost + '）。多出几部高分作品。';
+          el.hint.textContent = GD.I18N.T('ui.0074') + GD.CUSTOM.pickCost + GD.I18N.T('ui.0075');
         }
         return;
       }
@@ -606,12 +615,12 @@
         if (rnd.ok) {
           if (rnd.paradigm) {
             GD.SFX.award();
-            UI.toast('🌌 范式跃迁！一次拿到两条规则：' +
+            UI.toast(GD.I18N.T('ui.0076') +
               rnd.rules.map(function (x) { return x.code + ' ' + x.name; }).join(' + '));
           } else {
             GD.SFX.click();
-            UI.toast('🎲 随机到：' + rnd.rules[0].code + ' ' + rnd.rules[0].name +
-              '（' + effText(rnd.rules[0].eff) + '）');
+            UI.toast(GD.I18N.T('ui.0077') + rnd.rules[0].code + ' ' + rnd.rules[0].name +
+              GD.I18N.T('ui.0018') + effText(rnd.rules[0].eff) + GD.I18N.T('ui.0031'));
           }
           renderIndustry();
           if (hooks.onSave) hooks.onSave();
@@ -622,7 +631,7 @@
       if (panelAct === 'teambuild') {
         if (E.teamBuild(s)) {
           GD.SFX.coin();
-          UI.toast('🍻 团建了一次：全员士气 +' + GD.BAL.teamBuildMorale + '、体力 +10');
+          UI.toast(GD.I18N.T('ui.0078') + GD.BAL.teamBuildMorale + GD.I18N.T('ui.0079'));
           renderTeam();
           if (hooks.onSave) hooks.onSave();
         } else { GD.SFX.bad(); }
@@ -681,14 +690,14 @@
       var act = t.getAttribute('data-act');
       if (act === 'go') {
         if (E.startProject(s, s.plan)) { GD.SFX.startProject(); }
-        else { GD.SFX.bad(); el.hint.textContent = '资金不足，先找发行商预支一笔。'; }
+        else { GD.SFX.bad(); el.hint.textContent = GD.I18N.T('ui.0080'); }
       } else if (act === 'next') {
         if (E.nextRound(s)) { GD.SFX.click(); }
       } else if (act === 'ad') {
         if (E.buyAd(s)) { GD.SFX.coin(); }
         else { GD.SFX.bad(); }
       } else if (act === 'rescue') {
-        if (E.rescue(s)) { GD.SFX.coin(); el.hint.textContent = '发行商预支了 $200,000。下一部得争气。'; }
+        if (E.rescue(s)) { GD.SFX.coin(); el.hint.textContent = GD.I18N.T('ui.0081'); }
       } else if (act === 'skip') {
         if (s.phase === 'review') {
           s.review.revealed = 4;
@@ -713,7 +722,7 @@
       } else if (act === 'sound') {
         var st = GD.SFX.cycle();
         el.sound.textContent = st.icon;
-        el.sound.title = '音量：' + st.label + '（点击切换）';
+        el.sound.title = GD.I18N.T('ui.0053') + st.label + GD.I18N.T('ui.0082');
         if (!st.muted) GD.SFX.click();
       }
       UI.render();
@@ -766,16 +775,16 @@ UI.render = function () {
       };
       var gotyWon = wonIds.indexOf('goty') >= 0;
       var others = wonIds.filter(function (id) { return id !== 'goty'; }).map(shortOf);
-      var tail = others.length ? '　另夺 ' + others.join(' / ') : '';
+      var tail = others.length ? GD.I18N.T('ui.0083') + others.join(' / ') : '';
       if (!y.winner) {
-        UI.toast('🏆 ' + y.year + ' 年度游戏：' +
-          (y.playerBrand ? '子品牌 ' + esc(y.playerBrand) + '《' + esc(y.playerBrandTitle) + '》' : '你') +
-          '（' + y.playerScore + ' 分）' + tail);
+        UI.toast('🏆 ' + y.year + GD.I18N.T('ui.0084') +
+          (y.playerBrand ? GD.I18N.T('ui.0085') + esc(y.playerBrand) + GD.I18N.T('ui.0086') + esc(y.playerBrandTitle) + GD.I18N.T('ui.0087') : GD.I18N.T('ui.0088')) +
+          GD.I18N.T('ui.0018') + y.playerScore + GD.I18N.T('ui.0089') + tail);
         GD.SFX.award();
       } else {
-        UI.toast(y.year + ' 年度游戏被 ' + esc(y.winner) + '《' + esc(y.winnerTitle) + '》' + y.winnerScore +
-          ' 分拿走（你 ' + y.playerScore + ' 分）' +
-          (others.length ? '　你拿到 ' + others.join(' / ') : (gotyWon ? '' : '')));
+        UI.toast(y.year + GD.I18N.T('ui.0090') + esc(y.winner) + GD.I18N.T('ui.0086') + esc(y.winnerTitle) + GD.I18N.T('ui.0087') + y.winnerScore +
+          GD.I18N.T('ui.0091') + y.playerScore + GD.I18N.T('ui.0089') +
+          (others.length ? GD.I18N.T('ui.0092') + others.join(' / ') : (gotyWon ? '' : '')));
         GD.SFX.awardLose();
       }
     }
@@ -795,7 +804,7 @@ UI.render = function () {
       ui.researchCount = rdone;
       var lastIt = E.researchById(s.research.done[rdone - 1]);
       if (lastIt) {
-        UI.toast('🔬 研究完成：' + lastIt.name + ' · ' + lastIt.desc);
+        UI.toast(GD.I18N.T('ui.0093') + lastIt.name + ' · ' + lastIt.desc);
         GD.SFX.researchDone();
       }
     } else if (rdone < (ui.researchCount || 0)) {
@@ -813,13 +822,13 @@ UI.render = function () {
     var era = E.ruleFor(E.year(s));
     if (era && ui.ruleFrom !== era.from) {
       ui.ruleFrom = era.from;
-      UI.toast('🌐 ' + era.from + ' 世代 · ' + era.name + '：' + era.desc + '（要学的是：' + era.learn + '）');
+      UI.toast('🌐 ' + era.from + GD.I18N.T('ui.0094') + era.name + GD.I18N.T('ui.0095') + era.desc + GD.I18N.T('ui.0096') + era.learn + GD.I18N.T('ui.0031'));
       GD.SFX.award();
     }
     var paidN = (s.rulesPaid || []).length;
     if (paidN > (ui.rulesPaidN || 0)) {
       ui.rulesPaidN = paidN;
-      UI.toast('🏗 为了 ' + (era ? era.name : '新世代') + ' 投了一笔重资产，钱已经花了。');
+      UI.toast(GD.I18N.T('ui.0097') + (era ? era.name : GD.I18N.T('ui.0098')) + GD.I18N.T('ui.0099'));
     } else if (paidN < (ui.rulesPaidN || 0)) {
       ui.rulesPaidN = paidN;
     }
@@ -828,7 +837,7 @@ UI.render = function () {
     var ceFrom = E.customPendingFrom(s);
     if (ceFrom != null && ui.customFrom !== ceFrom) {
       ui.customFrom = ceFrom;
-      UI.toast('📜 ' + ceFrom + ' 年，自定时代开始了 —— 去行业面板用影响力定一条新规则。');
+      UI.toast('📜 ' + ceFrom + GD.I18N.T('ui.0100'));
       GD.SFX.award();
     } else if (ceFrom == null) {
       ui.customFrom = null;
@@ -840,11 +849,11 @@ UI.render = function () {
       var it = news[ni];
       var gn = E.genre(it.genre).name, tn = E.theme(it.theme).name;
       if (it.type === 'found') {
-        UI.toast('★ 王牌组合达成：' + gn + ' × ' + tn + '（×' + it.aff.toFixed(2) + '）');
+        UI.toast(GD.I18N.T('ui.0101') + gn + ' × ' + tn + GD.I18N.T('ui.0102') + it.aff.toFixed(2) + GD.I18N.T('ui.0031'));
         GD.SFX.award();
       } else {
-        UI.toast('🧩 解锁组合：' + gn + ' × ' + tn + '（×' + it.aff.toFixed(2) + ' · ' +
-          E.comboCount(s) + '/100）');
+        UI.toast(GD.I18N.T('ui.0103') + gn + ' × ' + tn + GD.I18N.T('ui.0102') + it.aff.toFixed(2) + ' · ' +
+          E.comboCount(s) + GD.I18N.T('ui.0104'));
         GD.SFX.click();
       }
     }
@@ -855,9 +864,9 @@ UI.render = function () {
     if (ui.trendYear !== tYear) {
       if (ui.trendYear != null) {
         var tr = E.trendFor(tYear);
-        UI.toast('📈 ' + tYear + ' 年热门：' + E.trendText(tYear) + '（题材销量 ×' +
-          GD.BAL.trendThemeSales.toFixed(2) + '）· ' + E.genre(tr.genre).name +
-          '（×' + GD.BAL.trendGenreSales.toFixed(2) + '）');
+        UI.toast('📈 ' + tYear + GD.I18N.T('ui.0105') + E.trendText(tYear) + GD.I18N.T('ui.0106') +
+          GD.BAL.trendThemeSales.toFixed(2) + GD.I18N.T('ui.0107') + E.genre(tr.genre).name +
+          GD.I18N.T('ui.0102') + GD.BAL.trendGenreSales.toFixed(2) + GD.I18N.T('ui.0031'));
       }
       ui.trendYear = tYear;
     }
@@ -866,8 +875,8 @@ UI.render = function () {
     var nost = E.nostalgiaFor(E.year(s));
     var nostKey = nost ? nost.from : null;
     if (ui.nostKey !== undefined && ui.nostKey !== nostKey && nost) {
-      UI.toast('🕰 怀旧潮：' + E.genre(nost.genre).name + ' 突然又流行了（销量 ×' +
-        nost.mult.toFixed(2) + '，到 ' + nost.to + ' 年）');
+      UI.toast(GD.I18N.T('ui.0108') + E.genre(nost.genre).name + GD.I18N.T('ui.0109') +
+        nost.mult.toFixed(2) + GD.I18N.T('ui.0110') + nost.to + GD.I18N.T('ui.0111'));
       GD.SFX.award();
     }
     ui.nostKey = nostKey;
@@ -882,8 +891,8 @@ UI.render = function () {
         if (!ui.platSeen[goneKey]) {
           ui.platSeen[goneKey] = 1;
           if (ui.platSeenInit) {
-            UI.toast('📉 ' + E.platformLabel(p) + ' 退市了 —— 上面的作品长尾只剩零星，' +
-              '去作品集把它们移植到新平台。');
+            UI.toast('📉 ' + E.platformLabel(p) + GD.I18N.T('ui.0112') +
+              GD.I18N.T('ui.0113'));
             GD.SFX.bad();
             if (el.archive && !el.archive.hidden) renderArchive();
           }
@@ -892,7 +901,7 @@ UI.render = function () {
         if (!ui.platSeen[warnKey]) {
           ui.platSeen[warnKey] = 1;
           if (ui.platSeenInit) {
-            UI.toast('⚠ ' + E.platformLabel(p) + ' 将在 ' + p.retire + ' 年退市。');
+            UI.toast('⚠ ' + E.platformLabel(p) + GD.I18N.T('ui.0114') + p.retire + GD.I18N.T('ui.0115'));
           }
         }
       }
@@ -930,7 +939,7 @@ UI.render = function () {
     if (!st) return '';
     var yr = 1972 + Math.floor((st.day || 0) / 360);
     var works = (st.history || []).length;
-    return yr + ' 年 · 作品 ' + works + ' · $' + Math.round(st.money || 0).toLocaleString('en-US');
+    return yr + GD.I18N.T('ui.0116') + works + ' · $' + Math.round(st.money || 0).toLocaleString('en-US');
   }
   function readSlowToast() {
     try { return localStorage.getItem('garageStudio.slowToast') === '1'; } catch (e) { return false; }
@@ -1006,7 +1015,7 @@ UI.render = function () {
         bar.style.width = (s.project.progress * 100).toFixed(1) + '%';
         byId('dev-pct').textContent = Math.round(s.project.progress * 100) + '%';
         byId('dev-phase').textContent = E.devPhase(s);
-        byId('dev-q').textContent = '品质 ' + E.liveQuality(s).toFixed(1);
+        byId('dev-q').textContent = GD.I18N.T('ui.0117') + E.liveQuality(s).toFixed(1);
 
         var pd = E.projectedReleaseDay(s);
         var w = E.windowAt(pd);
@@ -1019,7 +1028,7 @@ UI.render = function () {
             winEl.textContent = w.name + ' ×' + w.mult.toFixed(2);
             winEl.className = 'tag good';
           } else {
-            winEl.textContent = '下个档期：' + nx.win.name + '（还差 ' + Math.round(nx.days) + ' 天）';
+            winEl.textContent = GD.I18N.T('ui.0118') + nx.win.name + GD.I18N.T('ui.0119') + Math.round(nx.days) + GD.I18N.T('ui.0120');
             winEl.className = 'tag';
           }
         }
@@ -1061,8 +1070,8 @@ UI.render = function () {
   /* 创业宣言：只在全新一局的最开始出现一次 */
   function buildDeclaration() {
     var html = '<div class="declare">' +
-      '<div class="declare-title">创业宣言</div>' +
-      '<div class="declare-sub">只生效一次。选一个，然后就开始吧。</div>' +
+      GD.I18N.T('ui.0121') +
+      GD.I18N.T('ui.0122') +
       '<div class="declare-list">';
     GD.DECLARATIONS.forEach(function (d) {
       html += '<button class="dec" data-dec="' + d.id + '">' +
@@ -1073,7 +1082,7 @@ UI.render = function () {
     });
     html += '</div></div>';
     el.stage.innerHTML = html;
-    el.hint.textContent = '创业宣言只在开局生效一次，之后不会再出现。';
+    el.hint.textContent = GD.I18N.T('ui.0123');
   }
 
   function buildPlanning() {
@@ -1088,61 +1097,61 @@ UI.render = function () {
     var trend = E.trendFor(E.year(s));
     var trNames = trend.themes.map(function (id) { return E.theme(id).name; }).join(' / ');
     html += '<div class="trend-bar">' +
-      '<span class="trend-k">今年热门</span>' +
+      GD.I18N.T('ui.0124') +
       '<b>' + esc(trNames) + '</b>' +
-      '<span class="dim">题材 · 销量 ×' + GD.BAL.trendThemeSales.toFixed(2) + '</span>' +
+      GD.I18N.T('ui.0125') + GD.BAL.trendThemeSales.toFixed(2) + '</span>' +
       '<span class="trend-dot">·</span>' +
       '<b>' + esc(E.genre(trend.genre).name) + '</b>' +
-      '<span class="dim">类型 · 销量 ×' + GD.BAL.trendGenreSales.toFixed(2) + '</span>' +
+      GD.I18N.T('ui.0126') + GD.BAL.trendGenreSales.toFixed(2) + '</span>' +
       '</div>';
 
     /* 怀旧潮 */
     var nost = E.nostalgiaFor(E.year(s));
     if (nost) {
-      html += '<div class="nost-bar">🕰 怀旧潮 · ' + esc(E.genre(nost.genre).name) +
+      html += GD.I18N.T('ui.0127') + esc(E.genre(nost.genre).name) +
         ' <b>×' + nost.mult.toFixed(2) + '</b>' +
-        '<span class="dim">' + nost.from + '–' + nost.to + ' 年，老类型整年好卖</span></div>';
+        '<span class="dim">' + nost.from + '–' + nost.to + GD.I18N.T('ui.0128');
     }
 
     /* NG+ 标记 */
     if ((s.ng || 0) > 0) {
-      html += '<div class="ng-bar">NG+ 第 ' + s.ng + ' 轮 · 日历 ×' + GD.BAL.ngTimeSpeed +
-        ' · 每部解锁 ' + (2 + GD.BAL.ngComboBonus) + ' 格 · 收藏 ' + E.comboCount(s) + ' / 100</div>';
+      html += GD.I18N.T('ui.0129') + s.ng + GD.I18N.T('ui.0130') + GD.BAL.ngTimeSpeed +
+        GD.I18N.T('ui.0131') + (2 + GD.BAL.ngComboBonus) + GD.I18N.T('ui.0132') + E.comboCount(s) + ' / 100</div>';
     }
 
-    html += '<div class="plan-group"><div class="plan-label">类型</div><div class="chips">';
+    html += GD.I18N.T('ui.0133');
     GD.GENRES.forEach(function (x) {
       var hot = E.trendIsHotGenre(E.year(s), x.id);
       html += '<button class="chip' + (x.id === s.plan.genre ? ' on' : '') + (hot ? ' hot' : '') +
         '" data-plan="genre:' + x.id + '">' +
         '<span class="ci">' + x.icon + '</span>' + esc(x.name) +
-        (hot ? '<span class="hot-tag">热</span>' : '') + '</button>';
+        (hot ? GD.I18N.T('ui.0134') : '') + '</button>';
     });
     html += '</div></div>';
 
-    html += '<div class="plan-group"><div class="plan-label">题材' +
-      '<span class="plan-label-hint">已解锁 ' + E.comboThemes(s, s.plan.genre).length + ' / ' + GD.THEMES.length + '</span>' +
+    html += GD.I18N.T('ui.0135') +
+      GD.I18N.T('ui.0136') + E.comboThemes(s, s.plan.genre).length + ' / ' + GD.THEMES.length + '</span>' +
       '</div><div class="chips">';
     GD.THEMES.forEach(function (x) {
       var open = E.comboUnlocked(s, s.plan.genre, x.id);
       var hot = E.trendIsHotTheme(E.year(s), x.id);
       var cls = 'chip' + (x.id === s.plan.theme ? ' on' : '') + (open ? '' : ' lock') + (hot ? ' hot' : '');
-      var tip = open ? (hot ? '今年热门题材：销量 ×' + GD.BAL.trendThemeSales.toFixed(2) : '') : '还没解锁：多开发几部作品、完成研究或收购对手';
+      var tip = open ? (hot ? GD.I18N.T('ui.0137') + GD.BAL.trendThemeSales.toFixed(2) : '') : GD.I18N.T('ui.0138');
       html += '<button class="' + cls + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + (open ? '' : ' disabled') +
         ' data-plan="theme:' + x.id + '">' +
         '<span class="ci">' + (open ? x.icon : '🔒') + '</span>' + esc(x.name) +
-        (hot && open ? '<span class="hot-tag">热</span>' : '') + '</button>';
+        (hot && open ? GD.I18N.T('ui.0134') : '') + '</button>';
     });
     html += '</div></div>';
 
     /* 续作：销量够高的旧作可以接着做（会自动切回原作的类型与题材） */
     var seqs = E.sequelCandidates(s);
     if (seqs.length) {
-      html += '<div class="plan-group"><div class="plan-label">续作' +
-        '<span class="plan-label-hint">销量 ≥ ' + num(GD.BAL.sequelMinCopies) + ' 才能出</span></div>' +
+      html += GD.I18N.T('ui.0139') +
+        GD.I18N.T('ui.0140') + num(GD.BAL.sequelMinCopies) + GD.I18N.T('ui.0141') +
         '<div class="chips">';
       html += '<button class="chip' + (s.plan.sequel == null || s.plan.sequel === '' ? ' on' : '') +
-        '" data-plan="sequel:">新作</button>';
+        GD.I18N.T('ui.0142');
       seqs.forEach(function (q) {
         html += '<button class="chip' + (String(s.plan.sequel) === String(q.index) ? ' on' : '') +
           '" data-plan="sequel:' + q.index + '">' + esc(q.seriesTitle) + ' ' + q.seq +
@@ -1156,89 +1165,89 @@ UI.render = function () {
       ? seqPlan.seriesTitle + ' ' + seqPlan.seq
       : g.name + '·' + t.name;
 
-    html += '<div class="plan-group"><div class="plan-label">作品名<span class="plan-label-hint">可以不填</span></div>' +
+    html += GD.I18N.T('ui.0143') +
       '<div class="name-row">' +
       '<input class="plan-name" id="plan-name" maxlength="18" autocomplete="off" spellcheck="false" ' +
       'placeholder="' + esc(placeholder) + '" value="' + esc(s.plan.name || '') + '">' +
-      '<button class="ghost tiny" data-act="random-name">随机</button>' +
+      GD.I18N.T('ui.0144') +
       '</div></div>';
 
-    html += '<div class="plan-group"><div class="plan-label">平台</div><div class="chips">';
+    html += GD.I18N.T('ui.0145');
     E.availablePlatforms(s).forEach(function (x) {
       var pop = E.popMult(x, E.year(s));
       var mark = pop >= 1.1 ? '▲' : pop >= 0.8 ? '●' : '▼';
       var dying = E.retiringSoon(s, x);
       html += '<button class="chip' + (x.id === s.plan.platform ? ' on' : '') + (dying ? ' dying' : '') +
         '" data-plan="platform:' + x.id + '"' +
-        (dying ? ' title="' + esc(x.retire + ' 年退市，之后不能再立项') + '"' : '') + '>' +
+        (dying ? ' title="' + esc(x.retire + GD.I18N.T('ui.0146')) + '"' : '') + '>' +
         esc(E.platformLabel(x)) +
         '<span class="ci">' + mark + '</span>' +
-        (dying ? '<span class="hot-tag dying-tag">' + x.retire + ' 退市</span>' : '') + '</button>';
+        (dying ? '<span class="hot-tag dying-tag">' + x.retire + GD.I18N.T('ui.0147') : '') + '</button>';
     });
     html += '</div></div>';
 
-    html += '<div class="plan-group"><div class="plan-label">主创</div><div class="chips">';
+    html += GD.I18N.T('ui.0148');
     s.staff.forEach(function (x) {
       html += '<button class="chip' + (x.id === s.plan.leader ? ' on' : '') + '" data-plan="leader:' + x.id + '">' +
         '<span class="ci">' + esc(x.name.charAt(0)) + '</span>' + esc(x.name) + '</button>';
     });
     html += '</div></div>';
 
-    html += '<div class="plan-group"><div class="plan-label">规模</div><div class="chips">';
+    html += GD.I18N.T('ui.0149');
     GD.SCALES.forEach(function (x) {
       var on = (s.plan.scale || 'mid') === x.id;
       html += '<button class="chip' + (on ? ' on' : '') + '" data-plan="scale:' + x.id + '" title="' +
         esc(x.desc) + '">' + esc(x.name) +
-        '<span class="ci">成本×' + x.cost.toFixed(2) + '</span></button>';
+        GD.I18N.T('ui.0150') + x.cost.toFixed(2) + '</span></button>';
     });
     html += '</div></div>';
     /* 联合开发：找一家对手一起做 */
     var coopList = E.coopOptions(s);
     if (coopList.length) {
-      html += '<div class="plan-group"><div class="plan-label">联合开发' +
-        '<span class="plan-label-hint">对方分担 40% 成本 · 分走 ' +
-        Math.round(GD.BAL.coopRevenueShare * 100) + '% 收入</span></div><div class="chips">';
-      html += '<button class="chip' + (!s.plan.coop ? ' on' : '') + '" data-plan="coop:">自己扛</button>';
+      html += GD.I18N.T('ui.0151') +
+        GD.I18N.T('ui.0152') +
+        Math.round(GD.BAL.coopRevenueShare * 100) + GD.I18N.T('ui.0153');
+      html += '<button class="chip' + (!s.plan.coop ? ' on' : '') + GD.I18N.T('ui.0154');
       coopList.forEach(function (r) {
         var ci = E.coopInfo(s, r, s.plan.genre);
         html += '<button class="chip' + (s.plan.coop === r.id ? ' on' : '') +
           (ci.match ? ' hot' : '') + '" data-plan="coop:' + r.id + '">' + esc(r.name) +
-          '<span class="ci">' + esc(E.genre(r.genre).name) + (ci.match ? ' 对口' : '') + '</span></button>';
+          '<span class="ci">' + esc(E.genre(r.genre).name) + (ci.match ? GD.I18N.T('ui.0155') : '') + '</span></button>';
       });
       html += '</div></div>';
     }
 
     html += '<div class="preview">' +
-      '<div class="pv"><label>作品</label><b>' + esc(g.name) + ' · ' + esc(t.name) + '</b></div>' +
+      GD.I18N.T('ui.0156') + esc(g.name) + ' · ' + esc(t.name) + '</b></div>' +
       (p.sequel
-        ? '<div class="pv"><label>续作</label><b class="good">' + esc(p.sequel.title) + ' 第 ' + p.sequel.seq + ' 作 · 销量 ×' +
+        ? GD.I18N.T('ui.0157') + esc(p.sequel.title) + GD.I18N.T('ui.0158') + p.sequel.seq + GD.I18N.T('ui.0159') +
           GD.BAL.sequelSales.toFixed(2) + '</b></div>'
         : '') +
-      '<div class="pv"><label>相性</label><b class="' + (p.affinity >= 1.2 ? 'good' : p.affinity < 0.95 ? 'bad' : '') + '">×' + p.affinity.toFixed(2) + '</b></div>' +
-      '<div class="pv"><label>趋势</label><b class="' + (p.trend > 1 ? 'good' : '') + '">×' + p.trend.toFixed(2) + '</b></div>' +
-      '<div class="pv"><label>预计评分</label><b>' + p.scoreLow + ' – ' + p.scoreHigh + ' / 40</b></div>' +
-      '<div class="pv"><label>开发耗时</label><b>' + p.duration.toFixed(0) + ' 秒</b></div>' +
-      '<div class="pv"><label>成本</label><b>' + money(p.cost) + '</b></div>' +
-      '<div class="pv"><label>平台装机</label><b>' + E.effInstall(s, E.platform(s)).toFixed(1) + '</b></div>' +
-      '<div class="pv"><label>主创</label><b>' + esc(leader.name) + '</b></div>' +
-      '<div class="pv"><label>规模</label><b>' + esc(p.scale.name) + '（成本 ×' +
-        p.scale.cost.toFixed(2) + ' · 销量 ×' + p.scale.sales.toFixed(2) + '）</b></div>' +
+      GD.I18N.T('ui.0160') + (p.affinity >= 1.2 ? 'good' : p.affinity < 0.95 ? 'bad' : '') + '">×' + p.affinity.toFixed(2) + '</b></div>' +
+      GD.I18N.T('ui.0161') + (p.trend > 1 ? 'good' : '') + '">×' + p.trend.toFixed(2) + '</b></div>' +
+      GD.I18N.T('ui.0162') + p.scoreLow + ' – ' + p.scoreHigh + ' / 40</b></div>' +
+      GD.I18N.T('ui.0163') + p.duration.toFixed(0) + GD.I18N.T('ui.0164') +
+      GD.I18N.T('ui.0165') + money(p.cost) + '</b></div>' +
+      GD.I18N.T('ui.0166') + E.effInstall(s, E.platform(s)).toFixed(1) + '</b></div>' +
+      GD.I18N.T('ui.0167') + esc(staffName(leader)) + '</b></div>' +
+      GD.I18N.T('ui.0168') + esc(p.scale.name) + GD.I18N.T('ui.0169') +
+        p.scale.cost.toFixed(2) + GD.I18N.T('ui.0170') + p.scale.sales.toFixed(2) + GD.I18N.T('ui.0171') +
       (p.coop
-        ? '<div class="pv"><label>联合开发</label><b class="good">' + esc(p.coop.name) +
-          '（品质 ×' + p.coop.qualityMul.toFixed(2) + ' · 销量 ×' + p.coop.salesMul.toFixed(2) +
-          ' · 分成 ' + Math.round(p.coop.share * 100) + '%）</b></div>'
+        ? GD.I18N.T('ui.0172') + esc(p.coop.name) +
+          GD.I18N.T('ui.0173') + p.coop.qualityMul.toFixed(2) + GD.I18N.T('ui.0170') + p.coop.salesMul.toFixed(2) +
+          GD.I18N.T('ui.0174') + Math.round(p.coop.share * 100) + GD.I18N.T('ui.0175')
         : '') +
       '</div>';
 
     var enough = s.money >= GD.BAL.license;
     html += '<div class="plan-actions">';
-    html += '<button class="primary big" data-act="go"' + (enough ? '' : ' disabled') + '>立项开发</button>';
-    if (!enough) html += '<button class="ghost" data-act="rescue">找发行商预支 ' + money(GD.BAL.rescue) + '</button>';
+    html += '<button class="primary big" data-act="go"' + (enough ? '' : ' disabled') + GD.I18N.T('ui.0176');
+    if (!enough) html += GD.I18N.T('ui.0177') + money(GD.BAL.rescue) + '</button>';
     html += '</div>';
 
     html += '</div>';
     el.stage.innerHTML = html;
-    el.hint.textContent = '相性越高，品质越高。换主创也能看出差别——老周写故事，小林做手感，阿雅画画。';
+    el.hint.textContent = GD.I18N.T('ui.0178');
   }
 
   /* ---------------- 开发 ---------------- */
@@ -1252,28 +1261,28 @@ UI.render = function () {
     el.stage.innerHTML =
       '<div class="dev">' +
       '<div class="dev-head">' +
-      '<span class="dev-name">《' + esc(E.gameName(s)) + '》</span>' +
-      '<span class="dev-cost">-$' + Math.round(burn).toLocaleString('en-US') + ' / 秒</span>' +
+      GD.I18N.T('ui.0179') + esc(E.gameName(s)) + GD.I18N.T('ui.0180') +
+      '<span class="dev-cost">-$' + Math.round(burn).toLocaleString('en-US') + GD.I18N.T('ui.0181') +
       '</div>' +
       '<div class="bar"><i id="dev-bar" style="width:0%"></i></div>' +
       '<div class="dev-meta">' +
-      '<span id="dev-phase">原型</span>' +
+      GD.I18N.T('ui.0182') +
       '<span id="dev-pct">0%</span>' +
-      '<span id="dev-q">品质 —</span>' +
+      GD.I18N.T('ui.0183') +
       '</div>' +
       '<div class="dev-forecast">' +
-      '<span>预计发售</span><b id="dev-date">—</b>' +
+      GD.I18N.T('ui.0184') +
       '<span class="tag" id="dev-window">—</span>' +
       '</div>' +
       '<div class="modes" id="modes">' +
-      '<button data-mode="crunch"><b>赶工</b><small>+45% 速度 · −6% 品质</small></button>' +
-      '<button data-mode="normal" class="on"><b>正常</b><small>按时交付</small></button>' +
-      '<button data-mode="polish"><b>打磨</b><small>−25% 速度 · +7% 品质</small></button>' +
+      GD.I18N.T('ui.0185') +
+      GD.I18N.T('ui.0186') +
+      GD.I18N.T('ui.0187') +
       '</div>' +
       '<div class="micro" id="micro" hidden></div>' +
       '<div class="devlog" id="devlog"></div>' +
       '</div>';
-    el.hint.textContent = '每过一天都在烧工资。赶工省钱但伤品质，打磨费钱但做得更好——随时可以切。';
+    el.hint.textContent = GD.I18N.T('ui.0188');
     ui.logCount = -1;
     ui.microUid = null;
   }
@@ -1322,16 +1331,16 @@ UI.render = function () {
     var room = E.room(s);
     var next = E.nextRoom(s);
     var html = '<div class="panel-card">' +
-      '<div class="panel-head"><div><h3>团队</h3>' +
+      GD.I18N.T('ui.0189') +
       '<div class="panel-sub">' + esc(room.name) + ' · ' + s.staff.length + ' / ' + s.seats +
-      ' 个工位 · 日薪 ' + money(E.teamSalary(s)) + ' · 声望 ' + Math.round(s.rep || 0) + '</div></div>' +
-      '<button class="ghost" data-act="close-panel">关闭</button></div>' +
+      GD.I18N.T('ui.0190') + money(E.teamSalary(s)) + GD.I18N.T('ui.0191') + Math.round(s.rep || 0) + '</div></div>' +
+      GD.I18N.T('ui.0192') +
       '<div class="panel-scroll">';
 
     /* 当前办公室 */
     html += '<div class="room-card">' +
       '<div class="room-head"><b>' + esc(room.name) + '</b>' +
-      '<span class="dim">' + esc(room.sub) + ' · ' + s.seats + ' 个工位</span></div>' +
+      '<span class="dim">' + esc(room.sub) + ' · ' + s.seats + GD.I18N.T('ui.0193') +
       '<div class="room-desc">' + esc(room.desc) + '</div>' +
       '</div>';
 
@@ -1342,29 +1351,29 @@ UI.render = function () {
       html += '<div class="staff-row">' +
         '<div class="avatar sm">' + avatarSvg(st.seed) + '</div>' +
         '<div class="staff-main">' +
-        '<div class="staff-name">' + esc(st.name) +
+        '<div class="staff-name">' + esc(staffName(st)) +
         ' <span class="lv">Lv ' + st.level + '</span>' +
         ' <span class="role">' + esc(GD.STAT_NAMES[st.role]) + '</span>' +
-        ' <span class="mood-tag' + (mood === '正常' ? '' : ' low') + '">' + mood + '</span></div>' +
+        ' <span class="mood-tag' + (mood === GD.I18N.T('ui.0194') ? '' : ' low') + '">' + mood + '</span></div>' +
         '<div class="staff-stats">' + esc(statLine(st.stats)) + '</div>' +
         '<div class="moods">' +
-        '<span class="mood-line"><label>士气</label><i class="mood-bar"><b style="width:' + mo + '%"></b></i><em>' + mo + '</em></span>' +
-        '<span class="mood-line"><label>体力</label><i class="mood-bar stam"><b style="width:' + stm + '%"></b></i><em>' + stm + '</em></span>' +
+        GD.I18N.T('ui.0195') + mo + '%"></b></i><em>' + mo + '</em></span>' +
+        GD.I18N.T('ui.0196') + stm + '%"></b></i><em>' + stm + '</em></span>' +
         '</div>' +
         traitChips(st) +
         xpBar(st) +
         '</div>' +
         '<div class="staff-side">' +
-        '<div class="staff-salary">' + money(E.effSalary(s, st)) + '<small>/天</small></div>' +
+        '<div class="staff-salary">' + money(E.effSalary(s, st)) + GD.I18N.T('ui.0197') +
         (function () {
           var tb = E.trainBlock(s, st.id);
-          var label = tb === 'done' ? '练过了' : tb === 'max' ? '满了' : money(E.trainCost(s, st));
+          var label = tb === 'done' ? GD.I18N.T('ui.0198') : tb === 'max' ? GD.I18N.T('ui.0199') : money(E.trainCost(s, st));
           return '<button class="ghost tiny train" data-train="' + st.id + '"' +
-            (tb ? ' disabled' : '') + ' title="主属性 +2，次属性 +1">培训 ' + label + '</button>';
+            (tb ? ' disabled' : '') + GD.I18N.T('ui.0200') + label + '</button>';
         })() +
         (s.staff.length > 1
-          ? '<button class="ghost tiny fire" data-fire="' + st.id + '" title="遣散费 ' +
-            money(E.fireCost(s, st)) + '">解雇</button>'
+          ? '<button class="ghost tiny fire" data-fire="' + st.id + GD.I18N.T('ui.0201') +
+            money(E.fireCost(s, st)) + GD.I18N.T('ui.0202')
           : '') +
         '</div>' +
         '</div>';
@@ -1374,33 +1383,33 @@ UI.render = function () {
     /* 团建 */
     var tbCost = E.teamBuildCost(s);
     var canTB = s.builtRound !== s.round && s.money >= tbCost;
-    html += '<div class="panel-block"><div class="block-title">团建' +
-      '<span class="dim"> · 每部作品一次</span></div>' +
-      '<div class="room-next"><span class="dim">全员士气 +' + GD.BAL.teamBuildMorale +
-      '、体力 +10。连着赶工会掉状态，别等到全员疲劳再想起来。</span></div>' +
+    html += GD.I18N.T('ui.0203') +
+      GD.I18N.T('ui.0204') +
+      GD.I18N.T('ui.0205') + GD.BAL.teamBuildMorale +
+      GD.I18N.T('ui.0206') +
       '<button class="wide" data-act="teambuild"' + (canTB ? '' : ' disabled') + '>' +
-      (s.builtRound === s.round ? '这轮已经聚过餐了' : '团建 · ' + money(tbCost)) + '</button></div>';
+      (s.builtRound === s.round ? GD.I18N.T('ui.0207') : GD.I18N.T('ui.0208') + money(tbCost)) + '</button></div>';
 
     if (cost != null && next) {
-      html += '<div class="panel-block"><div class="block-title">搬办公室</div>' +
-        '<div class="room-next"><b>搬到「' + esc(next.name) + '」</b>' +
-        '<span class="dim">' + next.seats + ' 个工位 · ' + esc(next.desc) + '</span></div>' +
+      html += GD.I18N.T('ui.0209') +
+        GD.I18N.T('ui.0210') + esc(next.name) + GD.I18N.T('ui.0211') +
+        '<span class="dim">' + next.seats + GD.I18N.T('ui.0212') + esc(next.desc) + '</span></div>' +
         '<button class="wide" data-act="expand"' + (s.money < cost ? ' disabled' : '') + '>' +
-        '搬家 · ' + money(cost) + '</button></div>';
+        GD.I18N.T('ui.0213') + money(cost) + '</button></div>';
     } else if (E.roomIndex(s) < (GD.ROOMS || []).length - 1) {
-      html += '<div class="panel-block"><p class="dim">受创业宣言限制，这栋楼最多就 ' +
-        s.seats + ' 个工位。</p></div>';
+      html += GD.I18N.T('ui.0214') +
+        s.seats + GD.I18N.T('ui.0215');
     } else {
-      html += '<div class="panel-block"><p class="dim">已经是最大的一栋楼了。</p></div>';
+      html += GD.I18N.T('ui.0216');
     }
 
-    html += '<div class="panel-block"><div class="block-title">候选人<span class="dim"> · 每部作品后刷新</span></div>';
+    html += GD.I18N.T('ui.0217');
 
     if (s.staff.length >= s.seats) {
-      html += '<p class="dim">工位满了，先扩建办公室才能招聘。</p>';
+      html += GD.I18N.T('ui.0218');
     }
     if (!s.candidates.length) {
-      html += '<p class="dim">暂时没有合适的人。</p>';
+      html += GD.I18N.T('ui.0219');
     } else {
       s.candidates.forEach(function (id) {
         var r = E.rosterById(id);
@@ -1414,11 +1423,11 @@ UI.render = function () {
           traitChips(r) +
           '<div class="cand-quote">' + esc(r.quote) + '</div>' +
           '</div>' +
-          '<button class="hire" data-hire="' + r.id + '"' + (can ? '' : ' disabled') + '>招聘<small>' + money(fee) + '</small></button>' +
+          '<button class="hire" data-hire="' + r.id + '"' + (can ? '' : ' disabled') + GD.I18N.T('ui.0220') + money(fee) + '</small></button>' +
           '</div>';
       });
       html += '<button class="ghost" data-act="refresh"' + (s.money < GD.BAL.refreshCost ? ' disabled' : '') + '>' +
-        '换一批 · ' + money(GD.BAL.refreshCost * E.inflation(s)) + '</button>';
+        GD.I18N.T('ui.0221') + money(GD.BAL.refreshCost * E.inflation(s)) + '</button>';
     }
     html += '</div>';
 
@@ -1442,17 +1451,17 @@ UI.render = function () {
         body += '<button class="port-opt" data-portto="' + idx + ':' + p.id + '"' +
           (s.money < pv.cost ? ' disabled' : '') + '>' +
           esc(E.platformLabel(p)) +
-          '<small>' + money(pv.cost) + ' → ' + num(pv.copies) + ' 份 · ' + money(pv.revenue) + '</small></button>';
+          '<small>' + money(pv.cost) + ' → ' + num(pv.copies) + GD.I18N.T('ui.0222') + money(pv.revenue) + '</small></button>';
       });
       return '<div class="arch-port open">' +
-        '<div class="port-head">搬到：<button class="ghost tiny" data-port="' + idx + '">取消</button></div>' +
+        GD.I18N.T('ui.0223') + idx + GD.I18N.T('ui.0224') +
         body + '</div>';
     }
     var block = E.portBlock(s, idx);
     if (block === 'missing' || block === 'no-target' || block === 'no-platform') {
       return '<div class="arch-port"></div>';
     }
-    var label = block === 'too-new' ? '太新' : block === 'money' ? '钱不够' : '移植';
+    var label = block === 'too-new' ? GD.I18N.T('ui.0225') : block === 'money' ? GD.I18N.T('ui.0226') : GD.I18N.T('ui.0227');
     return '<div class="arch-port">' +
       '<button class="ghost tiny' + (block ? ' dimbtn' : '') + '" data-port="' + idx + '"' +
       (block ? ' disabled' : '') + '>' + label + '</button></div>';
@@ -1463,18 +1472,18 @@ UI.render = function () {
   /* 槽位列表：每行显示概要 + 保存/读取/删除 */
   function slotRowsHtml() {
     var list = readSlots();
-    var html = '<div class="panel-block"><div class="block-title">存档槽' +
+    var html = GD.I18N.T('ui.0228') +
       '<span class="dim"> · ' + list.length + ' / ' + SLOT_MAX + '</span></div>';
     for (var i = 0; i < SLOT_MAX; i++) {
       var it = list[i];
-      html += '<div class="set-row slot-row"><b>槽 ' + (i + 1) + '</b><span>' +
-        (it ? (it.name ? '<b>' + esc(it.name) + '</b> · ' : '') + esc(it.label) : '<i class="dim">空</i>') +
+      html += GD.I18N.T('ui.0229') + (i + 1) + '</b><span>' +
+        (it ? (it.name ? '<b>' + esc(it.name) + '</b> · ' : '') + esc(it.label) : GD.I18N.T('ui.0230')) +
         '</span>';
-      html += '<button class="ghost tiny" data-slot-save="' + i + '">保存</button>';
+      html += '<button class="ghost tiny" data-slot-save="' + i + GD.I18N.T('ui.0231');
       if (it) {
-        html += '<button class="ghost tiny" data-slot-rename="' + i + '">改名</button>' +
-          '<button class="ghost tiny" data-slot-load="' + i + '">读取</button>' +
-          '<button class="ghost tiny danger" data-slot-del="' + i + '">删</button>';
+        html += '<button class="ghost tiny" data-slot-rename="' + i + GD.I18N.T('ui.0232') +
+          '<button class="ghost tiny" data-slot-load="' + i + GD.I18N.T('ui.0233') +
+          '<button class="ghost tiny danger" data-slot-del="' + i + GD.I18N.T('ui.0234');
       }
       html += '</div>';
     }
@@ -1486,56 +1495,56 @@ UI.render = function () {
   function langPickerHtml() {
     if (!GD.I18N) return '';
     var cur = GD.I18N.current();
-    var html = '<div class="panel-block"><div class="block-title">语言' +
+    var html = GD.I18N.T('ui.0235') +
       '<span class="dim"> · Language</span></div><div class="lang-row">';
     GD.I18N.langs.forEach(function (L) {
       html += '<button class="lang-btn' + (L.id === cur ? ' on' : '') +
         '" data-lang="' + L.id + '">' + esc(L.native) + '</button>';
     });
-    html += '</div><div class="set-note dim">切换语言只影响界面与内容文案；已经发售的作品名、平台标签等历史记录不会追溯翻译。</div></div>';
+    html += GD.I18N.T('ui.0236');
     return html;
   }
 
   function renderSettings() {
     var vol = (GD.SFX && GD.SFX.label) ? GD.SFX.label() : '—';
     var bgm = GD.SFX && GD.SFX.bgmEnabled && GD.SFX.bgmEnabled();
-    var html = '<div class="panel-card"><div class="panel-head"><div><h3>设置</h3>' +
-      '<div class="panel-sub">显示、声音、存档与规则说明</div></div>' +
-      '<button class="ghost" data-act="close-panel">关闭</button></div>' +
+    var html = GD.I18N.T('ui.0237') +
+      GD.I18N.T('ui.0238') +
+      GD.I18N.T('ui.0192') +
       '<div class="panel-scroll">' +
 
       langPickerHtml() +
-      '<div class="panel-block"><div class="block-title">显示与声音</div>' +
-      '<div class="set-row"><b>音量</b><span>' + esc(vol) + '</span>' +
-      '<button class="ghost tiny" data-act="set-vol">切换</button></div>' +
-      '<div class="set-row"><b>背景音乐</b><span>' + (bgm ? '开' : '关') + '</span>' +
-      '<button class="ghost tiny" data-act="set-bgm">切换</button></div>' +
-      '<div class="set-row"><b>提示停留</b><span>' + (ui.slowToast ? '慢速（8 秒）' : '常规（4 秒）') + '</span>' +
-      '<button class="ghost tiny" data-act="slow-toast">切换</button></div>' +
+      GD.I18N.T('ui.0239') +
+      GD.I18N.T('ui.0240') + esc(vol) + '</span>' +
+      GD.I18N.T('ui.0241') +
+      GD.I18N.T('ui.0242') + (bgm ? GD.I18N.T('ui.0243') : GD.I18N.T('ui.0244')) + '</span>' +
+      GD.I18N.T('ui.0245') +
+      GD.I18N.T('ui.0246') + (ui.slowToast ? GD.I18N.T('ui.0247') : GD.I18N.T('ui.0248')) + '</span>' +
+      GD.I18N.T('ui.0249') +
       '</div>' +
 
-      '<div class="panel-block"><div class="block-title">存档</div>' +
-      '<div class="set-row"><b>导出当前进度</b><span>把现在的进度复制成文本，可以发给别人</span>' +
-      '<button class="ghost tiny" data-act="save-export">导出</button></div>' +
-      '<div class="set-row"><b>导入存档</b><span>粘贴一段存档文本，放进空闲槽位</span>' +
-      '<button class="ghost tiny" data-act="slot-import">导入</button></div>' +
-      '<div class="set-row"><b>重新开局</b><span>清空主存档，从 1972 重新开始（槽位不受影响）</span>' +
-      '<button class="ghost tiny danger" data-act="save-reset">' + (ui.confirmReset ? '确认重开' : '重开') + '</button></div>' +
+      GD.I18N.T('ui.0250') +
+      GD.I18N.T('ui.0251') +
+      GD.I18N.T('ui.0252') +
+      GD.I18N.T('ui.0253') +
+      GD.I18N.T('ui.0254') +
+      GD.I18N.T('ui.0255') +
+      '<button class="ghost tiny danger" data-act="save-reset">' + (ui.confirmReset ? GD.I18N.T('ui.0256') : GD.I18N.T('ui.0257')) + '</button></div>' +
       '</div>' +
       slotRowsHtml() +
 
-      '<div class="panel-block"><div class="block-title">发售与宣发</div>' +
-      '<div class="help-row"><b>销售期</b><span>发售后共 ' + GD.BAL.salesWeeks + ' 周，销量按周结算，曲线先高后低；之后还有长尾收入。</span></div>' +
-      '<div class="help-row"><b>宣发</b><span>销售页下方直接点，每个动作有次数上限，效果作用在剩余的每一周。</span></div>' +
-      '<div class="help-row"><b>越早越值</b><span>宣发放大的是「剩余周的销量」，前几周投入回报最高；叠加上限 ×' +
-      (GD.BAL.marketMulCap || 1.35).toFixed(2) + '。</span></div>';
+      GD.I18N.T('ui.0258') +
+      GD.I18N.T('ui.0259') + GD.BAL.salesWeeks + GD.I18N.T('ui.0260') +
+      GD.I18N.T('ui.0261') +
+      GD.I18N.T('ui.0262') +
+      (GD.BAL.marketMulCap || 1.35).toFixed(2) + GD.I18N.T('ui.0263');
     var pool = GD.MARKETING || [];
     pool.forEach(function (a) {
-      var eff = '余下每周 ×' + a.mul.toFixed(2) +
-        (a.priceMul && a.priceMul !== 1 ? ' · 单价 ×' + a.priceMul.toFixed(2) : '') +
-        (a.fans ? ' · 粉丝 +' + num(a.fans) : '') +
-        (a.rep ? ' · 声望 +' + a.rep : '') +
-        ' · 最多 ' + a.max + ' 次 · ' + (a.cost ? money(a.cost) : '免费');
+      var eff = GD.I18N.T('ui.0264') + a.mul.toFixed(2) +
+        (a.priceMul && a.priceMul !== 1 ? GD.I18N.T('ui.0265') + a.priceMul.toFixed(2) : '') +
+        (a.fans ? GD.I18N.T('ui.0266') + num(a.fans) : '') +
+        (a.rep ? GD.I18N.T('ui.0267') + a.rep : '') +
+        GD.I18N.T('ui.0268') + a.max + GD.I18N.T('ui.0269') + (a.cost ? money(a.cost) : GD.I18N.T('ui.0270'));
       html += '<div class="help-row"><b>' + esc(a.name) + '</b><span>' + esc(a.desc) +
         '<br><i class="dim">' + esc(eff) + '</i></span></div>';
     });
@@ -1547,26 +1556,26 @@ UI.render = function () {
 
   function renderHelp() {
     var rows = [
-      ['1、企划', '选类型、题材、规模、平台、主创。相性越高品质越高，预告里能直接看到预计评分与成本。'],
-      ['2、开发', '时间在走、工资在烧。随时切「赶工 / 正常 / 打磨」——赶工快但伤品质。'],
-      ['3、评审', '4 位评审各打 10 分，满分 40。评审有偏好也有讨厌的类型。'],
-      ['4、发售', '盯档期（暑期 ×1.25 / 年末 ×1.40），避开撞档。卖 12 周，之后还有长尾。'],
-      ['5、再来一部', '每部作品都会解锁组合、涨经验、改变行业地位。']
+      [GD.I18N.T('ui.0271'), GD.I18N.T('ui.0272')],
+      [GD.I18N.T('ui.0273'), GD.I18N.T('ui.0274')],
+      [GD.I18N.T('ui.0275'), GD.I18N.T('ui.0276')],
+      [GD.I18N.T('ui.0277'), GD.I18N.T('ui.0278')],
+      [GD.I18N.T('ui.0279'), GD.I18N.T('ui.0280')]
     ];
     var html = '<div class="panel-card">' +
-      '<div class="panel-head"><div><h3>怎么玩</h3>' +
-      '<div class="panel-sub">一部作品大概 60–90 秒</div></div>' +
-      '<button class="ghost" data-act="close-panel">关闭</button></div>' +
+      GD.I18N.T('ui.0281') +
+      GD.I18N.T('ui.0282') +
+      GD.I18N.T('ui.0192') +
       '<div class="panel-scroll">';
     rows.forEach(function (r) {
       html += '<div class="help-row"><b>' + esc(r[0]) + '</b><span>' + esc(r[1]) + '</span></div>';
     });
-    html += '<div class="panel-block"><div class="block-title">几个小提示</div>' +
-      '<div class="help-row"><b>第一部免授权费</b><span>新开局第一部作品不用交平台授权费，先把流程跑一遍。</span></div>' +
-      '<div class="help-row"><b>主创很重要</b><span>探索创作强的人做剧情类，程序强的做动作类。</span></div>' +
-      '<div class="help-row"><b>不要只堆一个类型</b><span>玩家会腻、评审也会。市场流行每年都在换。</span></div>' +
-      '<div class="help-row"><b>提示停留</b><span>短提示看不过来就切成慢速（停 8 秒）。</span>' +
-      '<button class="ghost tiny" data-act="slow-toast">' + (ui.slowToast ? '慢速：开' : '慢速：关') + '</button></div>' +
+    html += GD.I18N.T('ui.0283') +
+      GD.I18N.T('ui.0284') +
+      GD.I18N.T('ui.0285') +
+      GD.I18N.T('ui.0286') +
+      GD.I18N.T('ui.0287') +
+      '<button class="ghost tiny" data-act="slow-toast">' + (ui.slowToast ? GD.I18N.T('ui.0288') : GD.I18N.T('ui.0289')) + '</button></div>' +
       '</div>';
     html += '</div></div>';
     el.help.innerHTML = html;
@@ -1576,14 +1585,14 @@ UI.render = function () {
     var tab = ui.aTab || 'works';
     var cst = E.comboStats(s);
     var html = '<div class="panel-card">' +
-      '<div class="panel-head"><div><h3>作品集</h3>' +
-      '<div class="panel-sub">已发行 ' + s.history.length + ' 部 · 组合 ' +
+      GD.I18N.T('ui.0290') +
+      GD.I18N.T('ui.0291') + s.history.length + GD.I18N.T('ui.0292') +
       cst.have + ' / ' + cst.total + '</div></div>' +
-      '<button class="ghost" data-act="close-panel">关闭</button></div>' +
+      GD.I18N.T('ui.0192') +
       '<div class="tabs">' +
-      '<button class="tab' + (tab === 'works' ? ' on' : '') + '" data-atab="works">作品 ' +
+      '<button class="tab' + (tab === 'works' ? ' on' : '') + GD.I18N.T('ui.0293') +
       s.history.length + '</button>' +
-      '<button class="tab' + (tab === 'combo' ? ' on' : '') + '" data-atab="combo">组合收藏 ' +
+      '<button class="tab' + (tab === 'combo' ? ' on' : '') + GD.I18N.T('ui.0294') +
       cst.have + ' / ' + cst.total + '</button>' +
       '</div>' +
       '<div class="panel-scroll">' +
@@ -1594,7 +1603,7 @@ UI.render = function () {
 
   /* 作品列表（只在「作品」页签里渲染，不再被下面的收藏格挤长） */
   function archiveWorksBody() {
-    if (!s.history.length) return '<p class="dim">还没有作品。去立项吧。</p>';
+    if (!s.history.length) return GD.I18N.T('ui.0295');
     var html = '<div class="arch-list">';
     s.history.slice().reverse().forEach(function (h, ri) {
       var idx = s.history.length - 1 - ri;   // 真实下标（列表是倒序的）
@@ -1606,18 +1615,18 @@ UI.render = function () {
       html += '<div class="arch-row">' +
         '<div class="arch-name">' + esc(title) +
         (isCustom ? '<span class="arch-genre">' + esc(autoName) + '</span>' : '') +
-        (h.seq > 1 ? '<span class="arch-seq">系列第 ' + h.seq + ' 作</span>' : '') +
+        (h.seq > 1 ? GD.I18N.T('ui.0296') + h.seq + GD.I18N.T('ui.0297') : '') +
         (Array.isArray(h.awards) && h.awards.length
           ? '<span class="arch-awards">🏆 ' + h.awards.map(function (a) { return esc(a); }).join(' · ') + '</span>'
           : '') +
         '</div>' +
         '<div class="arch-meta">' +
         (h.platformLabel ? esc(h.platformLabel) + ' · ' : '') +
-        esc(h.date || '') + ' · ' + esc(h.window || '普通档期') +
-        (h.ported ? ' · 移植 ×' + h.ported : '') +
+        esc(h.date || '') + ' · ' + esc(h.window || GD.I18N.T('ui.0298')) +
+        (h.ported ? GD.I18N.T('ui.0299') + h.ported : '') +
         '</div>' +
         '<div class="arch-score ' + cls + '">' + h.total + '</div>' +
-        '<div class="arch-sales">' + num(h.copies) + ' 份<br>' + money(h.revenue) + '</div>' +
+        '<div class="arch-sales">' + num(h.copies) + GD.I18N.T('ui.0300') + money(h.revenue) + '</div>' +
         portCell(idx) +
         '</div>';
     });
@@ -1630,9 +1639,9 @@ UI.render = function () {
     cst = cst || E.comboStats(s);
     var html = '<div class="cm-box">' +
       '<div class="cm-head">' +
-      '<div><b>组合收藏</b><span class="cm-sub">类型 × 题材</span></div>' +
-      '<div class="cm-stat">已解锁 <b>' + cst.have + '</b> / ' + cst.total +
-      ' · 王牌 <b>' + cst.found + '</b> / ' + cst.legend + '</div>' +
+      GD.I18N.T('ui.0301') +
+      GD.I18N.T('ui.0302') + cst.have + '</b> / ' + cst.total +
+      GD.I18N.T('ui.0303') + cst.found + '</b> / ' + cst.legend + '</div>' +
       '</div>' +
       '<div class="cm-grid">' +
       '<div class="cm-row cm-top"><span class="cm-lbl"></span>';
@@ -1649,16 +1658,16 @@ UI.render = function () {
         var aff = E.affinity(g.id, t.id);
         var cls = !open ? 'lock' : won ? 'won' : aff >= 1.3 ? 'top' : aff >= 1.1 ? 'good' : '';
         var txt = !open ? '·' : won ? '★' : t.icon;
-        var tip = g.name + ' × ' + t.name + (open ? '（相性 ×' + aff.toFixed(2) + '）' : '（未解锁）');
+        var tip = g.name + ' × ' + t.name + (open ? GD.I18N.T('ui.0304') + aff.toFixed(2) + GD.I18N.T('ui.0031') : GD.I18N.T('ui.0305'));
         html += '<span class="cm-cell ' + cls + '" title="' + esc(tip) + '">' + txt + '</span>';
       });
       html += '</div>';
     });
     html += '</div>' +
-      '<div class="cm-legend"><span class="cm-cell lock">·</span> 未解锁　' +
-      '<span class="cm-cell">' + GD.THEMES[0].icon + '</span> 已解锁　' +
-      '<span class="cm-cell top">' + GD.THEMES[2].icon + '</span> 王牌格　' +
-      '<span class="cm-cell won">★</span> 王牌达成</div>' +
+      GD.I18N.T('ui.0306') +
+      '<span class="cm-cell">' + GD.THEMES[0].icon + GD.I18N.T('ui.0307') +
+      '<span class="cm-cell top">' + GD.THEMES[2].icon + GD.I18N.T('ui.0308') +
+      GD.I18N.T('ui.0309') +
       '</div>';
     return html;
   }
@@ -1675,16 +1684,16 @@ UI.render = function () {
     var gearN = (s.furniture || []).length;
 
     var sub = tab === 'research'
-      ? '已完成 ' + doneN + ' / ' + GD.RESEARCH.length + ' · ' +
-        (active ? '进行中：' + esc(E.researchById(active.id).name) + ' ' + Math.round(prog * 100) + '%' : '当前空闲')
-      : '已购置 ' + gearN + ' / ' + GD.GEAR.length;
+      ? GD.I18N.T('ui.0310') + doneN + ' / ' + GD.RESEARCH.length + ' · ' +
+        (active ? GD.I18N.T('ui.0311') + esc(E.researchById(active.id).name) + ' ' + Math.round(prog * 100) + '%' : GD.I18N.T('ui.0312'))
+      : GD.I18N.T('ui.0313') + gearN + ' / ' + GD.GEAR.length;
 
     var html = '<div class="panel-card">' +
-      '<div class="panel-head"><div><h3>研发</h3><div class="panel-sub">' + sub + '</div></div>' +
-      '<button class="ghost" data-act="close-panel">关闭</button></div>' +
+      GD.I18N.T('ui.0314') + sub + '</div></div>' +
+      GD.I18N.T('ui.0192') +
       '<div class="tabs">' +
-      '<button class="tab' + (tab === 'research' ? ' on' : '') + '" data-rtab="research">研究</button>' +
-      '<button class="tab' + (tab === 'gear' ? ' on' : '') + '" data-rtab="gear">设备</button>' +
+      '<button class="tab' + (tab === 'research' ? ' on' : '') + GD.I18N.T('ui.0315') +
+      '<button class="tab' + (tab === 'gear' ? ' on' : '') + GD.I18N.T('ui.0316') +
       '</div>' +
       '<div class="panel-scroll">' +
       (tab === 'research' ? researchBody(active, prog) : gearBody()) +
@@ -1711,13 +1720,13 @@ UI.render = function () {
           ' data-research="' + it.id + '"' + (busy ? ' disabled' : '') + '>' +
           '<span class="res-name">' + esc(it.name) + (done ? ' ✓' : '') + '</span>' +
           '<span class="res-desc">' + esc(it.desc) + '</span>' +
-          '<span class="res-meta">' + (locked ? from + ' 年起' : money(cost) + ' · ' + it.days + ' 天') +
+          '<span class="res-meta">' + (locked ? from + GD.I18N.T('ui.0317') : money(cost) + ' · ' + it.days + GD.I18N.T('ui.0318')) +
           (running ? ' · ' + Math.round(prog * 100) + '%' : '') + '</span>' +
           '</button>';
       });
       html += '</div></div>';
     });
-    html += '<div class="panel-foot">研发按游戏内日历推进 —— 不开发、不发售，时间就不走。</div>';
+    html += GD.I18N.T('ui.0319');
     return html;
   }
 
@@ -1729,7 +1738,7 @@ UI.render = function () {
     var next = E.nextRoom(s);
     var rcost = E.expandCost(s);
     html += '<div class="res-branch">' +
-      '<div class="res-branch-head"><span class="res-icon">🏢</span>办公室' +
+      GD.I18N.T('ui.0320') +
       '<span class="res-count">' + (roomIdx + 1) + '/' + GD.ROOMS.length + '</span></div>' +
       '<div class="res-list">';
     GD.ROOMS.forEach(function (r, i) {
@@ -1737,11 +1746,11 @@ UI.render = function () {
       var upnext = !!next && r.key === next.key;
       var locked = i > roomIdx + 1;
       var can = upnext && s.money >= rcost;
-      var meta = cur ? '当前所在' : upnext ? money(rcost) : locked ? '先搬前一间' : '已搬过';
+      var meta = cur ? GD.I18N.T('ui.0321') : upnext ? money(rcost) : locked ? GD.I18N.T('ui.0322') : GD.I18N.T('ui.0323');
       html += '<button class="res-item room' + (cur ? ' done' : '') + (locked ? ' locked' : '') + '"' +
         (can ? '' : ' disabled') + ' data-room="' + r.key + '">' +
         '<span class="res-name">' + esc(r.name) + (cur ? ' ✓' : '') + '</span>' +
-        '<span class="res-desc">' + r.seats + ' 个工位 · ' + esc(r.desc) + '</span>' +
+        '<span class="res-desc">' + r.seats + GD.I18N.T('ui.0212') + esc(r.desc) + '</span>' +
         '<span class="res-meta">' + meta + '</span>' +
         '</button>';
     });
@@ -1763,12 +1772,12 @@ UI.render = function () {
           '" data-gear="' + g.id + '"' + (busy ? ' disabled' : '') + '>' +
           '<span class="res-name">' + esc(g.name) + (has ? ' ✓' : '') + '</span>' +
           '<span class="res-desc">' + esc(g.desc) + '</span>' +
-          '<span class="res-meta">' + (has ? '已购置' : locked ? from + ' 年起' : money(cost)) + '</span>' +
+          '<span class="res-meta">' + (has ? GD.I18N.T('ui.0324') : locked ? from + GD.I18N.T('ui.0317') : money(cost)) + '</span>' +
           '</button>';
       });
       html += '</div></div>';
     });
-    html += '<div class="panel-foot">设备买断制：一次性花钱、永久生效。带家具标记的会真的出现在办公室里。办公室也在这一页买 —— 买工位就是搬家。</div>';
+    html += GD.I18N.T('ui.0325');
     return html;
   }
 
@@ -1790,19 +1799,19 @@ UI.render = function () {
     var pendingFrom = E.customPendingFrom(s);
     var inf = Math.round(s.influence || 0);
 
-    var html = '<div class="panel-block"><div class="block-title">自定时代' +
-      '<span class="dim"> · 影响力 ' + inf + '</span></div>';
+    var html = GD.I18N.T('ui.0326') +
+      GD.I18N.T('ui.0327') + inf + '</span></div>';
 
     /* 已经生效的自定规则 */
     if (chosen) {
       html += '<div class="ce-active"><b>' + esc(chosen.code) + ' ' + esc(chosen.name) + '</b>' +
-        '<span class="dim">' + esc(chosen.desc) + '（' + esc(chosen.learn) + '）</span></div>';
+        '<span class="dim">' + esc(chosen.desc) + GD.I18N.T('ui.0018') + esc(chosen.learn) + GD.I18N.T('ui.0328');
     }
 
     if (!pendingFrom) {
-      if (!chosen) html += '<p class="dim">下一个自定时代还没到。</p>';
+      if (!chosen) html += GD.I18N.T('ui.0329');
       else {
-        html += '<p class="dim">下一次换代：' + esc(String(E.customEraFrom(idx + 1))) + ' 年。</p>';
+        html += GD.I18N.T('ui.0330') + esc(String(E.customEraFrom(idx + 1))) + GD.I18N.T('ui.0331');
       }
       html += '</div>';
       return html;
@@ -1810,8 +1819,8 @@ UI.render = function () {
 
     /* 待选：发一批卡 */
     var offer = E.rollCustomCards(s);
-    html += '<div class="ce-hint">新一代开始了（' + pendingFrom + ' 年）。三选一花 ' +
-      GD.CUSTOM.pickCost + ' 影响力，或者免费随机（10% 概率范式跃迁）。</div>';
+    html += GD.I18N.T('ui.0332') + pendingFrom + GD.I18N.T('ui.0333') +
+      GD.CUSTOM.pickCost + GD.I18N.T('ui.0334');
     html += '<div class="ce-cards">';
     (offer ? offer.cards : []).forEach(function (c, i) {
       html += '<button class="ce-card" data-custom="' + i + '"' +
@@ -1827,9 +1836,9 @@ UI.render = function () {
     html += '</div>';
     html += '<div class="ce-actions">' +
       '<button class="ghost" data-act="custom-reroll"' +
-      (inf < GD.CUSTOM.rerollCost ? ' disabled' : '') + '>重抽一批 · ' +
+      (inf < GD.CUSTOM.rerollCost ? ' disabled' : '') + GD.I18N.T('ui.0335') +
       GD.CUSTOM.rerollCost + '</button>' +
-      '<button class="primary" data-act="custom-random">听天由命 · 免费</button>' +
+      GD.I18N.T('ui.0336') +
       '</div>';
     html += '</div>';
     return html;
@@ -1838,9 +1847,9 @@ UI.render = function () {
   /* 把 eff 翻成人话 */
   function effText(eff) {
     var names = {
-      speed: '开发周期', quality: '品质', salary: '日薪', sales: '销量',
-      tail: '长尾', cut: '抽成', fanSales: '粉丝销量', repSales: '声望销量',
-      reviewNoise: '评分波动', noBias: '不吃偏科', cost: '一次性投入'
+      speed: GD.I18N.T('ui.0337'), quality: GD.I18N.T('ui.0338'), salary: GD.I18N.T('ui.0339'), sales: GD.I18N.T('ui.0340'),
+      tail: GD.I18N.T('ui.0341'), cut: GD.I18N.T('ui.0342'), fanSales: GD.I18N.T('ui.0343'), repSales: GD.I18N.T('ui.0344'),
+      reviewNoise: GD.I18N.T('ui.0345'), noBias: GD.I18N.T('ui.0346'), cost: GD.I18N.T('ui.0347')
     };
     var out = [];
     for (var k in eff) {
@@ -1850,7 +1859,7 @@ UI.render = function () {
       if (v === true) { out.push(label); continue; }
       if (typeof v !== 'number') continue;
       if (k === 'cost') { out.push(label + ' ' + money(v)); continue; }
-      if (k === 'cut') { out.push(label + (v < 0 ? ' 降 ' + Math.round(-v * 100) + '%' : ' 加 ' + Math.round(v * 100) + '%')); continue; }
+      if (k === 'cut') { out.push(label + (v < 0 ? GD.I18N.T('ui.0348') + Math.round(-v * 100) + '%' : GD.I18N.T('ui.0349') + Math.round(v * 100) + '%')); continue; }
       if (k === 'reviewNoise' || k === 'fanSales' || k === 'repSales') {
         out.push(label + ' ×' + v.toFixed(4)); continue;
       }
@@ -1861,17 +1870,17 @@ UI.render = function () {
 
   function renderIndustry() {
     var html = '<div class="panel-card">' +
-      '<div class="panel-head"><div><h3>行业</h3>' +
-      '<div class="panel-sub">' + E.year(s) + ' 年 · ' +
+      GD.I18N.T('ui.0350') +
+      '<div class="panel-sub">' + E.year(s) + GD.I18N.T('ui.0351') +
       (function () {
         var r = E.ruleFor(E.year(s));
-        if (!r) return '主线时代（还没有世代规则）';
-        var on = E.ruleOf(s) ? '' : '（未投入，未生效）';
-        return r.name + '：' + r.desc + on;
+        if (!r) return GD.I18N.T('ui.0352');
+        var on = E.ruleOf(s) ? '' : GD.I18N.T('ui.0353');
+        return r.name + GD.I18N.T('ui.0095') + r.desc + on;
       })() +
-      ' · 你的奖项 ' + s.awards.length + ' 座 · 影响力 ' + Math.round(s.influence || 0) +
+      GD.I18N.T('ui.0354') + s.awards.length + GD.I18N.T('ui.0355') + Math.round(s.influence || 0) +
       '</div></div>' +
-      '<button class="ghost" data-act="close-panel">关闭</button></div>' +
+      GD.I18N.T('ui.0192') +
       '<div class="panel-scroll">';
 
     html += customEraBody();
@@ -1890,15 +1899,15 @@ UI.render = function () {
         var totalWorks = brand ? (brand.titles || 0) + (brand.output || 0) : 0;
         html += '<div class="rival owned">' +
           '<div class="rival-main">' +
-          '<div class="rival-name">' + esc(r.name) + '<span class="role">子品牌</span></div>' +
-          '<div class="rival-sub">' + (brand ? brand.since + ' 年收购' : '已收购') +
-          ' · 累计 ' + totalWorks + ' 部 · 月度分成 ' +
+          '<div class="rival-name">' + esc(r.name) + GD.I18N.T('ui.0356') +
+          '<div class="rival-sub">' + (brand ? brand.since + GD.I18N.T('ui.0357') : GD.I18N.T('ui.0358')) +
+          GD.I18N.T('ui.0359') + totalWorks + GD.I18N.T('ui.0360') +
           money((brand ? brand.power : r.power) * GD.BAL.brandPerMonth * E.inflation(s)) + '</div>' +
           '</div>' +
           '<div class="rival-latest">' +
           (lastOut
-            ? '<b>' + lastOut.year + ' 年</b>《' + esc(lastOut.title) + '》<span class="rival-score">' + lastOut.score + '</span>'
-            : '<span class="good">已归入旗下</span>') +
+            ? '<b>' + lastOut.year + GD.I18N.T('ui.0361') + esc(lastOut.title) + GD.I18N.T('ui.0362') + lastOut.score + '</span>'
+            : GD.I18N.T('ui.0363')) +
           '</div>' +
           '</div>';
         return;
@@ -1913,14 +1922,14 @@ UI.render = function () {
         '<div class="rival-main">' +
         '<div class="rival-name">' + esc(r.name) +
         '<span class="role">' + esc(E.genre(r.genre).name) + '</span>' +
-        (E.isLostBrand(s, r.id) ? '<span class="role lost-tag">脱离的子公司</span>' : '') +
+        (E.isLostBrand(s, r.id) ? GD.I18N.T('ui.0364') : '') +
         '</div>' +
-        '<div class="rival-sub">出道 ' + r.debut + ' · 年度奖 ' + wins + ' 次</div>' +
+        GD.I18N.T('ui.0365') + r.debut + GD.I18N.T('ui.0366') + wins + GD.I18N.T('ui.0367') +
         '</div>' +
         '<div class="rival-latest">' +
         (last
-          ? '<b>' + (active ? last.year + ' 年' : '') + '</b>《' + esc(last.title) + '》<span class="rival-score">' + last.score + '</span>'
-          : '<span class="dim">还没出道</span>') +
+          ? '<b>' + (active ? last.year + GD.I18N.T('ui.0368') : '') + GD.I18N.T('ui.0369') + esc(last.title) + GD.I18N.T('ui.0362') + last.score + '</span>'
+          : GD.I18N.T('ui.0370')) +
         '</div>';
 
       /* 破产时脱离的子公司：可以按 0.8 折买回来 */
@@ -1928,8 +1937,8 @@ UI.render = function () {
         var bbBlock = E.buybackBlock(s, r);
         html += '<div class="buyback">' +
           '<button class="ghost tiny" data-buyback="' + r.id + '"' + (bbBlock ? ' disabled' : '') + '>' +
-          '买回子公司 · ' + money(E.buybackCost(s, r)) + '</button>' +
-          (bbBlock === 'poor' ? '<span class="dim">钱不够</span>' : '') +
+          GD.I18N.T('ui.0371') + money(E.buybackCost(s, r)) + '</button>' +
+          (bbBlock === 'poor' ? GD.I18N.T('ui.0372') : '') +
           '</div>';
       }
 
@@ -1947,7 +1956,7 @@ UI.render = function () {
             '<div class="crew-stats">' + esc(statLine(m.stats)) + '</div>' +
             '</div>' +
             '<button class="poach" data-poach="' + r.id + ':' + idx + '"' + (gone || poor ? ' disabled' : '') + '>' +
-            (gone ? '已挖走' : '挖<small>' + money(info.cost) + ' · ' + Math.round(info.chance * 100) + '%</small>') +
+            (gone ? GD.I18N.T('ui.0373') : GD.I18N.T('ui.0374') + money(info.cost) + ' · ' + Math.round(info.chance * 100) + '%</small>') +
             '</button></div>';
         });
         html += '</div>';
@@ -1955,11 +1964,11 @@ UI.render = function () {
         /* 收购整家 */
         var blocked = E.acquireBlock(s, r);
         html += '<div class="buyout">' +
-          '<span class="buyout-cost">收购整家 · ' + money(E.acquireCost(s, r)) +
-          (blocked === 'fans' ? ' · 需要 ' + num(GD.BAL.acquireFansMin) + ' 粉丝' : '') +
+          GD.I18N.T('ui.0375') + money(E.acquireCost(s, r)) +
+          (blocked === 'fans' ? GD.I18N.T('ui.0376') + num(GD.BAL.acquireFansMin) + GD.I18N.T('ui.0377') : '') +
           '</span>' +
           '<button class="poach wide" data-acquire="' + r.id + '"' +
-          (blocked ? ' disabled' : '') + '>收购</button>' +
+          (blocked ? ' disabled' : '') + GD.I18N.T('ui.0378') +
           '</div>';
       }
 
@@ -1969,7 +1978,7 @@ UI.render = function () {
     /* 奖项墙：6 类各拿过几次 */
     var awCount = {};
     (s.awards || []).forEach(function (a) { if (a && a.cat) awCount[a.cat] = (awCount[a.cat] || 0) + 1; });
-    html += '<div class="panel-block"><div class="block-title">奖项墙</div><div class="award-wall">';
+    html += GD.I18N.T('ui.0379');
     GD.AWARD_CATS.forEach(function (c) {
       var n = awCount[c.id] || 0;
       html += '<div class="aw' + (n ? ' has' : '') + '">' +
@@ -1979,9 +1988,9 @@ UI.render = function () {
     });
     html += '</div></div>';
 
-    html += '<div class="panel-block"><div class="block-title">历年评奖</div>';
+    html += GD.I18N.T('ui.0380');
     if (!s.yearResults.length) {
-      html += '<p class="dim">还没有评过奖。</p>';
+      html += GD.I18N.T('ui.0381');
     } else {
       s.yearResults.slice().reverse().slice(0, 8).forEach(function (y) {
         var wl = (Array.isArray(y.won) ? y.won : []).map(function (id) {
@@ -1992,7 +2001,7 @@ UI.render = function () {
         var mine = wl.length ? '<b class="good">' + wl.join(' / ') + '</b>'
           : (y.playerAward ? '<b class="dim">' + esc(y.playerAward) + '</b>' : '<span class="dim">—</span>');
         html += '<div class="year-row"><span>' + y.year + '</span>' +
-          (y.winner ? '<b class="dim">' + esc(y.winner) + '《' + esc(y.winnerTitle) + '》</b>' : '<b class="good">你拿年度</b>') +
+          (y.winner ? '<b class="dim">' + esc(y.winner) + GD.I18N.T('ui.0086') + esc(y.winnerTitle) + GD.I18N.T('ui.0382') : GD.I18N.T('ui.0383')) +
           '<span class="year-mine">' + mine + '</span>' +
           '<span class="mono">' + y.winnerScore + '</span></div>';
       });
@@ -2000,41 +2009,41 @@ UI.render = function () {
     html += '</div>';
 
     /* 平台方 */
-    html += '<div class="panel-block"><div class="block-title">平台方</div>';
+    html += GD.I18N.T('ui.0384');
     if (s.myPlatform) {
       var mp = s.myPlatform;
       var hp = E.platformHealth(s);
       html += '<div class="mp-status">' +
-        '<div class="mp-row"><span>平台</span><b>' + esc(mp.name) + '</b>' +
-        '<span class="mono">' + mp.launched + ' 年发布 · ' + esc(mp.budgetName) + ' / ' +
+        GD.I18N.T('ui.0385') + esc(mp.name) + '</b>' +
+        '<span class="mono">' + mp.launched + GD.I18N.T('ui.0386') + esc(mp.budgetName) + ' / ' +
         esc(mp.priceName) + ' / ' + esc(mp.cutName) + '</span></div>' +
-        '<div class="mp-row"><span>装机</span><b>' + Number(mp.install).toFixed(1) + ' 万</b>' +
-        '<span>售价</span><b>$' + mp.price + '</b>' +
-        '<span>抽成</span><b>' + Math.round(mp.cut * 100) + '%</b></div>' +
-        '<div class="mp-row"><span>去年分成</span><b class="good">' + money(mp.lastRevenue) + '</b>' +
-        '<span class="mono">上架 ' + mp.lastTitles + ' 部 · 累计 ' + mp.thirdParty + ' 部</span></div>' +
-        (hp ? '<div class="mp-row"><span>维护费</span><b class="bad">−' + money(hp.upkeep) + '</b>' +
-          '<span>净</span><b class="' + (hp.net >= 0 ? 'good' : 'bad') + '">' +
+        GD.I18N.T('ui.0387') + Number(mp.install).toFixed(1) + GD.I18N.T('ui.0388') +
+        GD.I18N.T('ui.0389') + mp.price + '</b>' +
+        GD.I18N.T('ui.0390') + Math.round(mp.cut * 100) + '%</b></div>' +
+        GD.I18N.T('ui.0391') + money(mp.lastRevenue) + '</b>' +
+        GD.I18N.T('ui.0392') + mp.lastTitles + GD.I18N.T('ui.0393') + mp.thirdParty + GD.I18N.T('ui.0394') +
+        (hp ? GD.I18N.T('ui.0395') + money(hp.upkeep) + '</b>' +
+          GD.I18N.T('ui.0396') + (hp.net >= 0 ? 'good' : 'bad') + '">' +
           (hp.net >= 0 ? '+' : '') + money(hp.net) + '</b></div>' : '') +
-        (hp && hp.danger ? '<div class="mp-warn">⚠ 去年亏了。再亏 ' + hp.left +
-          ' 年会撑不住 —— 倒闭要赔掉 60% 现金。</div>' : '') +
+        (hp && hp.danger ? GD.I18N.T('ui.0397') + hp.left +
+          GD.I18N.T('ui.0398') : '') +
         '</div>';
     } else if (E.year(s) < GD.MYPLATFORM.minYear) {
-      html += '<p class="dim">到 ' + GD.MYPLATFORM.minYear + ' 年才能自研平台（现在是 ' + E.year(s) + ' 年）。</p>';
+      html += GD.I18N.T('ui.0399') + GD.MYPLATFORM.minYear + GD.I18N.T('ui.0400') + E.year(s) + GD.I18N.T('ui.0401');
     } else {
       var pick = ui.mpPick || { budget: 'normal', price: 'mid', cut: 'normal' };
       var pv = E.launchPreview(s, pick);
       var mpBlocked = E.launchBlock(s, pick);
-      html += '<p class="dim">自己当平台方：定三个参数，之后每年涨装机、收第三方抽成。' +
-        '自家平台的游戏不用交授权费。</p>';
-      html += mpPickRow('budget', '研发投入', GD.MYPLATFORM.tierBudget, pick);
-      html += mpPickRow('price', '售价', GD.MYPLATFORM.tierPrice, pick);
-      html += mpPickRow('cut', '第三方抽成', GD.MYPLATFORM.tierCut, pick);
-      html += '<div class="mp-summary">初始装机 <b>' + pv.install + '</b> 万 · 售价 <b>$' + pv.price +
-        '</b> · 抽成 <b>' + Math.round(pv.cut * 100) + '%</b> · 投入 <b>' + money(pv.cost) + '</b>' +
-        (mpBlocked === 'poor' ? ' · <span class="bad">资金不足</span>' : '') + '</div>';
+      html += GD.I18N.T('ui.0402') +
+        GD.I18N.T('ui.0403');
+      html += mpPickRow('budget', GD.I18N.T('ui.0404'), GD.MYPLATFORM.tierBudget, pick);
+      html += mpPickRow('price', GD.I18N.T('ui.0405'), GD.MYPLATFORM.tierPrice, pick);
+      html += mpPickRow('cut', GD.I18N.T('ui.0406'), GD.MYPLATFORM.tierCut, pick);
+      html += GD.I18N.T('ui.0407') + pv.install + GD.I18N.T('ui.0408') + pv.price +
+        GD.I18N.T('ui.0409') + Math.round(pv.cut * 100) + GD.I18N.T('ui.0410') + money(pv.cost) + '</b>' +
+        (mpBlocked === 'poor' ? GD.I18N.T('ui.0411') : '') + '</div>';
       html += '<button class="wide" data-act="launch-platform"' +
-        (mpBlocked ? ' disabled' : '') + '>发布平台</button>';
+        (mpBlocked ? ' disabled' : '') + GD.I18N.T('ui.0412');
     }
     html += '</div>';
 
@@ -2048,26 +2057,26 @@ UI.render = function () {
     sec = Math.round(sec);
     var h = Math.floor(sec / 3600);
     var m = Math.floor((sec % 3600) / 60);
-    if (h > 0) return h + ' 小时 ' + m + ' 分';
-    if (m > 0) return m + ' 分钟';
-    return sec + ' 秒';
+    if (h > 0) return h + GD.I18N.T('ui.0413') + m + GD.I18N.T('ui.0414');
+    if (m > 0) return m + GD.I18N.T('ui.0415');
+    return sec + GD.I18N.T('ui.0416');
   }
 
   UI.showOffline = function (rep) {
     var sign = rep.total >= 0 ? '+' : '−';
     var html = '<div class="panel-card" style="width:min(460px,92vw)">' +
-      '<div class="panel-head"><div><h3>你不在的时候</h3>' +
-      '<div class="panel-sub">工作室自己运转了一会儿</div></div></div>' +
+      GD.I18N.T('ui.0417') +
+      GD.I18N.T('ui.0418') +
       '<div class="offline-rows">' +
-      '<div class="offline-row"><span>离开时长</span><b>' + fmtAway(rep.seconds) + '</b></div>' +
-      '<div class="offline-row"><span>日历前进</span><b>' + rep.days + ' 天</b></div>' +
+      GD.I18N.T('ui.0419') + fmtAway(rep.seconds) + '</b></div>' +
+      GD.I18N.T('ui.0420') + rep.days + GD.I18N.T('ui.0421') +
       (rep.copies > 0
-        ? '<div class="offline-row"><span>在售销量</span><b>' + num(rep.copies) + ' 份 · ' + money(rep.revenue) + '</b></div>'
+        ? GD.I18N.T('ui.0422') + num(rep.copies) + GD.I18N.T('ui.0222') + money(rep.revenue) + '</b></div>'
         : '') +
-      '<div class="offline-row"><span>长尾收入</span><b>' + money(rep.tail) + '</b></div>' +
-      '<div class="offline-row total"><span>合计</span><b class="' + (rep.total >= 0 ? 'good' : 'bad') + '">' + sign + money(Math.abs(rep.total)) + '</b></div>' +
+      GD.I18N.T('ui.0423') + money(rep.tail) + '</b></div>' +
+      GD.I18N.T('ui.0424') + (rep.total >= 0 ? 'good' : 'bad') + '">' + sign + money(Math.abs(rep.total)) + '</b></div>' +
       '</div>' +
-      '<button class="primary big" style="width:100%;margin-top:16px" data-act="close-panel">继续经营</button>' +
+      GD.I18N.T('ui.0425') +
       '</div>';
     el.offline.innerHTML = html;
     el.offline.hidden = false;
@@ -2080,7 +2089,7 @@ UI.render = function () {
     GD.SFX.eventAppear();
     var ev = s.event;
     var html = '<div class="modal-card">' +
-      '<div class="modal-tag">开发事件 ' + s.project.eventsDone + ' / ' + GD.BAL.eventAts.length + '</div>' +
+      GD.I18N.T('ui.0426') + s.project.eventsDone + ' / ' + GD.BAL.eventAts.length + '</div>' +
       '<h3>' + esc(ev.title) + '</h3>' +
       '<p>' + esc(ev.body) + '</p>' +
       '<div class="choices">';
@@ -2090,7 +2099,7 @@ UI.render = function () {
       var disabled = (o.cost || 0) > 0 && s.money < (o.cost || 0);
       html += '<button class="choice" data-choice="' + i + '"' + (disabled ? ' disabled' : '') + '>' +
         '<b>' + esc(o.label) + '</b><small>' + esc(o.tip) +
-        (disabled ? ' · 钱不够' : '') + '</small></button>';
+        (disabled ? GD.I18N.T('ui.0427') : '') + '</small></button>';
     });
     html += '</div></div>';
     el.event.innerHTML = html;
@@ -2105,7 +2114,7 @@ UI.render = function () {
     ui.lines = {};
 
     var html = '<div class="review-card">' +
-      '<div class="review-title">评 审</div>' +
+      GD.I18N.T('ui.0428') +
       '<div class="critics">';
     GD.CRITICS.forEach(function (c, i) {
       html += '<div class="critic" data-i="' + i + '">' +
@@ -2117,7 +2126,7 @@ UI.render = function () {
     });
     html += '</div>' +
       '<div class="review-total" id="rtotal">—</div>' +
-      '<div class="review-acts"><button class="ghost" data-act="skip">跳过</button></div>' +
+      GD.I18N.T('ui.0429') +
       '</div>';
     el.review.innerHTML = html;
     el.review.hidden = false;
@@ -2163,8 +2172,8 @@ UI.render = function () {
   function buildBankrupt() {
     if (ui.bankStep === 2) {
       var html = '<div class="declare">' +
-        '<div class="declare-title">重新开始</div>' +
-        '<div class="declare-sub">选一条宣言。这次也只生效一次。</div><div class="declare-list">';
+        GD.I18N.T('ui.0430') +
+        GD.I18N.T('ui.0431');
       GD.DECLARATIONS_RETRY.forEach(function (d) {
         html += '<button class="dec" data-rebuild="' + d.id + '">' +
           '<b>' + esc(d.name) + '</b>' +
@@ -2174,25 +2183,25 @@ UI.render = function () {
       });
       html += '</div></div>';
       el.stage.innerHTML = html;
-      el.hint.textContent = '宣言只在开局生效一次。';
+      el.hint.textContent = GD.I18N.T('ui.0432');
       return;
     }
 
     var rel = E.brands(s).map(function (b) { return b.name; });
     el.stage.innerHTML = '<div class="ending bankrupt">' +
-      '<div class="ending-tag">公司清算</div>' +
-      '<div class="ending-title">破产了</div>' +
-      '<div class="ending-tone">员工散了，办公室退了。但作品还在卖，名字还在行业里。</div>' +
+      GD.I18N.T('ui.0433') +
+      GD.I18N.T('ui.0434') +
+      GD.I18N.T('ui.0435') +
       '<div class="ending-stats">' +
-      '<div class="done-row"><span>保留作品</span><b>' + s.history.length + ' 部</b></div>' +
-      '<div class="done-row"><span>保留粉丝</span><b>' + num(Math.round((s.fans || 0) * GD.BAL.newCompanyFansKeep)) + '</b></div>' +
-      '<div class="done-row"><span>保留研究</span><b>' + ((s.research && s.research.done) || []).length + ' 项</b></div>' +
-      '<div class="done-row"><span>新公司起始资金</span><b>' + money(E.newCompanyMoney(s)) + '</b></div>' +
-      (rel.length ? '<div class="done-row"><span>脱离的子品牌</span><b>' + esc(rel.join('、')) + '</b></div>' : '') +
+      GD.I18N.T('ui.0436') + s.history.length + GD.I18N.T('ui.0437') +
+      GD.I18N.T('ui.0438') + num(Math.round((s.fans || 0) * GD.BAL.newCompanyFansKeep)) + '</b></div>' +
+      GD.I18N.T('ui.0439') + ((s.research && s.research.done) || []).length + GD.I18N.T('ui.0440') +
+      GD.I18N.T('ui.0441') + money(E.newCompanyMoney(s)) + '</b></div>' +
+      (rel.length ? GD.I18N.T('ui.0442') + esc(rel.join(GD.I18N.T('ui.0038'))) + '</b></div>' : '') +
       '</div>' +
-      '<button class="primary big" data-act="rebuild">重新开一家公司</button>' +
+      GD.I18N.T('ui.0443') +
       '</div>';
-    el.hint.textContent = '公司会死，行业不会。';
+    el.hint.textContent = GD.I18N.T('ui.0444');
   }
 
   /* ---------------- 结局 ---------------- */
@@ -2201,25 +2210,25 @@ UI.render = function () {
     var r = E.ending(s);
     el.stage.innerHTML =
       '<div class="ending">' +
-      '<div class="ending-tag">' + GD.BAL.startYear + ' — ' + GD.BAL.endYear + ' · ' + r.years + ' 年</div>' +
+      '<div class="ending-tag">' + GD.BAL.startYear + ' — ' + GD.BAL.endYear + ' · ' + r.years + GD.I18N.T('ui.0445') +
       '<div class="ending-title">' + esc(r.title) + '</div>' +
       '<div class="ending-tone">' + esc(r.tone) + '</div>' +
       '<div class="ending-stats">' +
-      '<div class="done-row"><span>发行作品</span><b>' + r.releases + ' 部</b></div>' +
-      '<div class="done-row"><span>最高评分</span><b>' + r.best + ' / 40</b></div>' +
-      '<div class="done-row"><span>年度奖项</span><b>' + r.awards + ' 次</b></div>' +
-      '<div class="done-row"><span>声望</span><b>' + (r.rep || 0) + ' / 100</b></div>' +
-      '<div class="done-row"><span>粉丝</span><b>' + num(r.fans) + '</b></div>' +
-      '<div class="done-row"><span>累计收入</span><b>' + money(r.earned) + '</b></div>' +
+      GD.I18N.T('ui.0446') + r.releases + GD.I18N.T('ui.0437') +
+      GD.I18N.T('ui.0447') + r.best + ' / 40</b></div>' +
+      GD.I18N.T('ui.0448') + r.awards + GD.I18N.T('ui.0449') +
+      GD.I18N.T('ui.0450') + (r.rep || 0) + ' / 100</b></div>' +
+      GD.I18N.T('ui.0451') + num(r.fans) + '</b></div>' +
+      GD.I18N.T('ui.0452') + money(r.earned) + '</b></div>' +
       '</div>' +
-      '<button class="primary big" data-act="endless">继续经营</button>' +
-      '<button class="ghost wide" data-act="ngplus">带收藏开第二轮 · NG+ 第 ' + ((s.ng || 0) + 1) + ' 轮</button>' +
-      '<div class="ending-note">保留 ' + E.comboCount(s) + ' / 100 格收藏、' +
-      E.brands(s).length + ' 个子品牌，带 ' + num(Math.floor((s.fans || 0) * GD.BAL.ngFansKeep)) +
-      ' 粉丝回到 ' + GD.BAL.startYear + '；日历 ×' + GD.BAL.ngTimeSpeed +
-      '，每部作品多解锁 ' + GD.BAL.ngComboBonus + ' 格组合。目标：集齐 100 格。</div>' +
+      GD.I18N.T('ui.0453') +
+      GD.I18N.T('ui.0454') + ((s.ng || 0) + 1) + GD.I18N.T('ui.0455') +
+      GD.I18N.T('ui.0456') + E.comboCount(s) + GD.I18N.T('ui.0457') +
+      E.brands(s).length + GD.I18N.T('ui.0458') + num(Math.floor((s.fans || 0) * GD.BAL.ngFansKeep)) +
+      GD.I18N.T('ui.0459') + GD.BAL.startYear + GD.I18N.T('ui.0460') + GD.BAL.ngTimeSpeed +
+      GD.I18N.T('ui.0461') + GD.BAL.ngComboBonus + GD.I18N.T('ui.0462') +
       '</div>';
-    el.hint.textContent = '主线结束了，但行业还在往前跑。';
+    el.hint.textContent = GD.I18N.T('ui.0463');
   }
 
   /* ---------------- 发售决策 ---------------- */
@@ -2234,37 +2243,37 @@ UI.render = function () {
     var holdEst = E.estimateSales(s, o.hold.mult * holdCol.mult);
 
     function clashLine(c) {
-      if (!c.rival) return '<div class="rel-clash none">同期没有对手发售</div>';
+      if (!c.rival) return GD.I18N.T('ui.0464');
       var better = c.mult > 1;
       return '<div class="rel-clash ' + (better ? 'good' : 'bad') + '">' +
-        (better ? '你压过了 ' : '撞档：') + esc(c.rival.name) + '《' + esc(c.rival.title) + '》' +
-        c.rival.score + ' 分 · 销量 ×' + c.mult.toFixed(2) + '</div>';
+        (better ? GD.I18N.T('ui.0465') : GD.I18N.T('ui.0466')) + esc(c.rival.name) + GD.I18N.T('ui.0086') + esc(c.rival.title) + GD.I18N.T('ui.0087') +
+        c.rival.score + GD.I18N.T('ui.0467') + c.mult.toFixed(2) + '</div>';
     }
 
     el.stage.innerHTML =
       '<div class="release">' +
       '<div class="rel-head">' +
-      '<div class="rel-title">评审结束 · 决定发售日</div>' +
-      '<div class="rel-date">今天是 ' + esc(o.date) + '</div>' +
+      GD.I18N.T('ui.0468') +
+      GD.I18N.T('ui.0469') + esc(o.date) + '</div>' +
       '</div>' +
       '<div class="rel-options">' +
       '<button class="rel-card" data-act="release-now">' +
-      '<div class="rel-name">立即发售</div>' +
+      GD.I18N.T('ui.0470') +
       '<div class="rel-win' + (o.now.inWindow ? ' good' : '') + '">' + esc(o.now.name) + ' · ×' + o.now.mult.toFixed(2) + '</div>' +
-      '<div class="rel-est">预计 ' + num(nowEst.low) + ' – ' + num(nowEst.high) + ' 份</div>' +
+      GD.I18N.T('ui.0471') + num(nowEst.low) + ' – ' + num(nowEst.high) + GD.I18N.T('ui.0472') +
       clashLine(nowCol) +
       '</button>' +
       '<button class="rel-card" data-act="release-hold"' + (canHold ? '' : ' disabled') + '>' +
-      '<div class="rel-name">压货到 ' + esc(o.hold.name) + '</div>' +
-      '<div class="rel-win good">×' + o.hold.mult.toFixed(2) + ' · 等 ' + Math.round(o.hold.days) + ' 天</div>' +
-      '<div class="rel-cost">仓储成本 ' + money(o.hold.cost) + '</div>' +
-      '<div class="rel-est">预计 ' + num(holdEst.low) + ' – ' + num(holdEst.high) + ' 份</div>' +
+      GD.I18N.T('ui.0473') + esc(o.hold.name) + '</div>' +
+      '<div class="rel-win good">×' + o.hold.mult.toFixed(2) + GD.I18N.T('ui.0474') + Math.round(o.hold.days) + GD.I18N.T('ui.0475') +
+      GD.I18N.T('ui.0476') + money(o.hold.cost) + '</div>' +
+      GD.I18N.T('ui.0471') + num(holdEst.low) + ' – ' + num(holdEst.high) + GD.I18N.T('ui.0472') +
       clashLine(holdCol) +
       '</button>' +
       '</div>' +
-      '<div class="rel-hint">压货要付仓储费，还会拖慢下一部；但如果差一档，它可能值回票价。</div>' +
+      GD.I18N.T('ui.0477') +
       '</div>';
-    el.hint.textContent = '档期对销量影响很大：暑期 ×1.25，年末商战 ×1.40。';
+    el.hint.textContent = GD.I18N.T('ui.0478');
   }
 
   /* ---------------- 销售 ---------------- */
@@ -2280,15 +2289,15 @@ UI.render = function () {
       list.map(function (a) { return a.id + a.left + (a.can ? 1 : 0); }).join(",");
     if (sig === ui.mktSig) return;
     ui.mktSig = sig;
-    var html = '<div class="mkt-head">宣发<span class="dim"> · 作用在剩余每一周</span></div>' +
+    var html = GD.I18N.T('ui.0479') +
       '<div class="mkt-row">';
     list.forEach(function (a) {
       html += '<button class="mkt-chip" data-mkt="' + a.id + '"' +
         (a.can ? '' : ' disabled') +
-        ' title="' + esc(a.desc + ' · 余下每周 ×' + a.mul.toFixed(2)) + '">' +
+        ' title="' + esc(a.desc + GD.I18N.T('ui.0480') + a.mul.toFixed(2)) + '">' +
         '<b>' + esc(a.name) + '</b>' +
         '<span class="mkt-chip-eff">×' + a.mul.toFixed(2) + '</span>' +
-        '<span class="mkt-chip-cost">' + (a.cost ? money(a.cost) : '免费') + '</span>' +
+        '<span class="mkt-chip-cost">' + (a.cost ? money(a.cost) : GD.I18N.T('ui.0270')) + '</span>' +
         '<em>' + a.left + '/' + a.max + '</em></button>';
     });
     html += '</div>';
@@ -2300,20 +2309,20 @@ UI.render = function () {
     ui.mktSig = null;
     el.stage.innerHTML =
       '<div class="sales">' +
-      '<div class="sales-window">' + esc(s.release ? s.release.name : '普通档期') +
+      '<div class="sales-window">' + esc(s.release ? s.release.name : GD.I18N.T('ui.0298')) +
       ' · ×' + (s.release ? s.release.mult : 1).toFixed(2) +
-      (s.release && s.release.collision ? ' · 撞档 ×' + s.release.collision.mult.toFixed(2) : '') + '</div>' +
+      (s.release && s.release.collision ? GD.I18N.T('ui.0481') + s.release.collision.mult.toFixed(2) : '') + '</div>' +
       '<div class="sales-head">' +
-      '<div class="sales-col"><div class="sales-label">累计销量</div><div class="sales-big" id="copies">0</div></div>' +
-      '<div class="sales-col"><div class="sales-label">累计收入</div><div class="sales-big money" id="revenue">$0</div></div>' +
+      GD.I18N.T('ui.0482') +
+      GD.I18N.T('ui.0483') +
       '</div>' +
       '<div class="weeks" id="weeks"></div>' +
       '<div class="sales-acts">' +
-      '<button class="ad" id="adbtn" data-act="ad">追加广告 ' + money(GD.BAL.adCost) +
-      ' · 下周 +' + Math.round((GD.BAL.adBoost - 1) * 100) + '%</button></div>' +
+      GD.I18N.T('ui.0484') + money(GD.BAL.adCost) +
+      GD.I18N.T('ui.0485') + Math.round((GD.BAL.adBoost - 1) * 100) + '%</button></div>' +
       '<div class="mkt-inline" id="mkt-inline"></div>' +
       '</div>';
-    el.hint.textContent = '销量按周结算。宣发在下方，效果作用在剩余的每一周。';
+    el.hint.textContent = GD.I18N.T('ui.0486');
   }
 
   function updateSales() {
@@ -2342,9 +2351,9 @@ UI.render = function () {
 
     var ad = byId('adbtn');
     if (ad) {
-      if (s.sales.adUsed > 0) { ad.textContent = '本期已投过广告'; ad.disabled = true; }
-      else if (s.sales.index >= 6) { ad.textContent = '广告窗口已过'; ad.disabled = true; }
-      else if (s.money < GD.BAL.adCost) { ad.textContent = '资金不足'; ad.disabled = true; }
+      if (s.sales.adUsed > 0) { ad.textContent = GD.I18N.T('ui.0487'); ad.disabled = true; }
+      else if (s.sales.index >= 6) { ad.textContent = GD.I18N.T('ui.0488'); ad.disabled = true; }
+      else if (s.money < GD.BAL.adCost) { ad.textContent = GD.I18N.T('ui.0489'); ad.disabled = true; }
     }
   }
 
@@ -2354,26 +2363,26 @@ UI.render = function () {
     var r = s.lastResult;
     if (!r) return;
     var g = E.genre(r.genre), t = E.theme(r.theme);
-    var verdict = r.total >= 32 ? '神作' : r.total >= 26 ? '好评' : r.total >= 20 ? '一般' : '扑街';
+    var verdict = r.total >= 32 ? GD.I18N.T('ui.0490') : r.total >= 26 ? GD.I18N.T('ui.0491') : r.total >= 20 ? GD.I18N.T('ui.0492') : GD.I18N.T('ui.0493');
     var cls = r.total >= 26 ? 'good' : r.total >= 20 ? '' : 'bad';
 
     el.stage.innerHTML =
       '<div class="done">' +
-      '<div class="done-title">《' + esc(E.gameName(s)) + '》</div>' +
+      GD.I18N.T('ui.0494') + esc(E.gameName(s)) + GD.I18N.T('ui.0495') +
       '<div class="done-score ' + cls + '">' + r.total + '<span>/40</span></div>' +
-      '<div class="done-row"><span>销量</span><b>' + num(r.copies) + ' 份</b></div>' +
-      '<div class="done-row"><span>收入</span><b>' + money(r.revenue) + '</b></div>' +
-      '<div class="done-row"><span>成本</span><b>' + money(r.cost || 0) + '</b></div>' +
-      '<div class="done-row"><span>利润</span><b class="' + ((r.profit || 0) >= 0 ? 'good' : 'bad') + '">' +
+      GD.I18N.T('ui.0496') + num(r.copies) + GD.I18N.T('ui.0497') +
+      GD.I18N.T('ui.0498') + money(r.revenue) + '</b></div>' +
+      GD.I18N.T('ui.0499') + money(r.cost || 0) + '</b></div>' +
+      GD.I18N.T('ui.0500') + ((r.profit || 0) >= 0 ? 'good' : 'bad') + '">' +
         ((r.profit || 0) >= 0 ? '+' : '−') + money(Math.abs(r.profit || 0)) + '</b></div>' +
-      '<div class="done-row"><span>档期</span><b>' + esc(r.window || '普通档期') + ' ×' + (r.windowMult || 1).toFixed(2) + '</b></div>' +
-      '<div class="done-row"><span>评价</span><b class="' + cls + '">' + verdict + '</b></div>' +
-      (s.lastXp ? '<div class="xp-note">全队 +' + s.lastXp.gain + ' 经验' +
-        (s.lastXp.ups.length ? ' · ' + s.lastXp.ups.map(function (x) { return E.staffById(s, x.id).name + ' 升到 Lv' + x.level; }).join('，') : '') +
+      GD.I18N.T('ui.0501') + esc(r.window || GD.I18N.T('ui.0298')) + ' ×' + (r.windowMult || 1).toFixed(2) + '</b></div>' +
+      GD.I18N.T('ui.0502') + cls + '">' + verdict + '</b></div>' +
+      (s.lastXp ? GD.I18N.T('ui.0503') + s.lastXp.gain + GD.I18N.T('ui.0504') +
+        (s.lastXp.ups.length ? ' · ' + s.lastXp.ups.map(function (x) { return E.staffById(s, x.id).name + GD.I18N.T('ui.0505') + x.level; }).join(GD.I18N.T('ui.0506')) : '') +
         '</div>' : '') +
-      '<button class="primary big" data-act="next">再来一部</button>' +
+      GD.I18N.T('ui.0507') +
       '</div>';
-    el.hint.textContent = '换个类型或主创，结果会完全不同。';
+    el.hint.textContent = GD.I18N.T('ui.0508');
   }
 
   /* ---------------- 办公室 ---------------- */
@@ -2407,7 +2416,7 @@ UI.render = function () {
     var slot = list[idx];
     if (!slot) return false;
     var name = null;
-    try { name = window.prompt('给这个存档起个名字（留空则清除）：', slot.name || ''); } catch (e) { return false; }
+    try { name = window.prompt(GD.I18N.T('ui.0509'), slot.name || ''); } catch (e) { return false; }
     if (name === null) return false;
     name = String(name).trim().slice(0, 24);
     if (name) slot.name = name; else delete slot.name;

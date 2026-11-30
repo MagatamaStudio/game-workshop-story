@@ -28,21 +28,21 @@
 
   <header class="hud">
     <div class="hud-left">
-      <div class="studio"><img class="studio-logo" src="assets/logo.svg" alt="" width="26" height="26">游戏工坊物语</div>
-      <div class="platform"><span id="date">1983 年 1 月 1 日</span> · 平台 <b id="platform">L-3</b></div>
+      <div class="studio"><img class="studio-logo" src="assets/logo.svg" alt="" width="26" height="26"><span data-i18n="ui.brand">游戏工坊物语</span></div>
+      <div class="platform"><span id="date">1983 年 1 月 1 日</span> · <span data-i18n="ui.hud.platform">平台</span> <b id="platform">L-3</b></div>
     </div>
 
     <div class="hud-stats">
-      <div class="hstat"><label>资金</label><b id="money">$0</b></div>
-      <div class="hstat"><label>粉丝</label><b id="fans">0</b></div>
-      <div class="hstat"><label>声望</label><b id="rep">0</b></div>
+      <div class="hstat"><label data-i18n="ui.hud.money">资金</label><b id="money">$0</b></div>
+      <div class="hstat"><label data-i18n="ui.hud.fans">粉丝</label><b id="fans">0</b></div>
+      <div class="hstat"><label data-i18n="ui.hud.rep">声望</label><b id="rep">0</b></div>
     </div>
 
     <div class="hud-actions">
-      <button class="hud-btn" data-act="team">团队</button>
-      <button class="hud-btn" data-act="research">研究</button>
-      <button class="hud-btn" data-act="industry">行业</button>
-      <button class="hud-btn" data-act="archive">作品集</button>
+      <button class="hud-btn" data-act="team" data-i18n="ui.hud.team">团队</button>
+      <button class="hud-btn" data-act="research" data-i18n="ui.hud.research">研究</button>
+      <button class="hud-btn" data-act="industry" data-i18n="ui.hud.industry">行业</button>
+      <button class="hud-btn" data-act="archive" data-i18n="ui.hud.archive">作品集</button>
       <button class="icon" id="setbtn" data-act="settings" title="设置" aria-label="设置">⚙</button>
       <button class="icon" id="helpbtn" data-act="help" title="怎么玩" aria-label="怎么玩">?</button>
       
@@ -50,7 +50,7 @@
     </div>
   </header>
 
-  <section class="office" aria-label="办公室">
+  <section class="office" aria-label="办公室" data-i18n-aria="ui.office">
     <canvas class="office-scene" id="office-scene" aria-hidden="true"></canvas>
     <div class="desks" id="desks"></div>
   </section>
@@ -75,6 +75,7 @@
 
 <script src="js/config.js"></script>
   <script src="js/i18n/index.js"></script>
+  <script src="js/i18n/dom.js"></script>
   <script src="js/i18n/zh.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/audio.js"></script>
