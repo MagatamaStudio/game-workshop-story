@@ -1742,3 +1742,15 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---------------- 品牌标志 ---------------- */
 .studio-logo { width: 26px; height: 26px; flex: none; image-rendering: pixelated; }
+
+/* ---------------- 语言选择 ---------------- */
+.lang-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.lang-btn {
+  flex: 1;
+  min-width: 84px;
+  padding: 7px 8px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+.lang-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.set-note { font-size: 10.5px; line-height: 1.6; margin-top: 7px; }

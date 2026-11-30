@@ -127,7 +127,7 @@
     if (ui.bound) return;      /* 只绑一次：界面初始化失败后重挂载不会重复响应 */
     ui.bound = true;
     document.addEventListener('click', function (ev) {
-      var t = ev.target.closest('[data-slot-rename],[data-slot-save],[data-slot-load],[data-slot-del],[data-act],[data-plan],[data-choice],[data-mode],[data-micro],[data-hire],[data-fire],[data-room],[data-port],[data-portto],[data-custom],[data-dec],[data-research],[data-rtab],[data-gear],[data-poach],[data-acquire],[data-mpick],[data-rebuild],[data-buyback],[data-train],[data-atab],[data-mkt]');
+      var t = ev.target.closest('[data-lang],[data-slot-rename],[data-slot-save],[data-slot-load],[data-slot-del],[data-act],[data-plan],[data-choice],[data-mode],[data-micro],[data-hire],[data-fire],[data-room],[data-port],[data-portto],[data-custom],[data-dec],[data-research],[data-rtab],[data-gear],[data-poach],[data-acquire],[data-mpick],[data-rebuild],[data-buyback],[data-train],[data-atab],[data-mkt]');
       if (!t) return;
       GD.SFX.unlock();
 
@@ -390,6 +390,17 @@
             : mr.reason === 'used' ? '这个宣发已经用完了。'
               : '现在不能宣发。';
         }
+        return;
+      }
+      var langAttr = t.getAttribute('data-lang');
+      if (langAttr) {
+        GD.SFX.click();
+        GD.I18N.setLocale(langAttr, function (ok) {
+          if (!ok) UI.toast("语言包加载失败，已回退中文");
+          renderSettings();
+          UI.rebuild();
+          if (hooks.onSave) hooks.onSave();
+        });
         return;
       }
       if (panelAct === 'settings') {
@@ -718,7 +729,21 @@
 
   /* ---------------- 渲染 ---------------- */
 
-  UI.render = function () {
+  /* 切换语言后需要整页重绘：render 平时靠缓存跳过重建，这里把缓存全清掉 */
+UI.rebuild = function () {
+  if (!s) return;
+  ui.phase = null;
+  ui.staffCount = -1;
+  ui.logCount = -1;
+  ui.microUid = null;
+  ui.mktSig = null;
+  ui.weekCount = -1;
+  ui.revealed = -1;
+  ui.totalShown = false;
+  UI.render();
+};
+
+UI.render = function () {
     if (!s) return;
 
     el.money.textContent = money(s.money);
@@ -1457,6 +1482,20 @@
     return html;
   }
 
+  /* 语言选择：切换后立刻重绘全部面板 */
+  function langPickerHtml() {
+    if (!GD.I18N) return '';
+    var cur = GD.I18N.current();
+    var html = '<div class="panel-block"><div class="block-title">语言' +
+      '<span class="dim"> · Language</span></div><div class="lang-row">';
+    GD.I18N.langs.forEach(function (L) {
+      html += '<button class="lang-btn' + (L.id === cur ? ' on' : '') +
+        '" data-lang="' + L.id + '">' + esc(L.native) + '</button>';
+    });
+    html += '</div><div class="set-note dim">切换语言只影响界面与内容文案；已经发售的作品名、平台标签等历史记录不会追溯翻译。</div></div>';
+    return html;
+  }
+
   function renderSettings() {
     var vol = (GD.SFX && GD.SFX.label) ? GD.SFX.label() : '—';
     var bgm = GD.SFX && GD.SFX.bgmEnabled && GD.SFX.bgmEnabled();
@@ -1465,6 +1504,7 @@
       '<button class="ghost" data-act="close-panel">关闭</button></div>' +
       '<div class="panel-scroll">' +
 
+      langPickerHtml() +
       '<div class="panel-block"><div class="block-title">显示与声音</div>' +
       '<div class="set-row"><b>音量</b><span>' + esc(vol) + '</span>' +
       '<button class="ghost tiny" data-act="set-vol">切换</button></div>' +

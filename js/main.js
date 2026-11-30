@@ -57,6 +57,12 @@ function save() {
   }
 
   function boot() {
+  /* 多语言：建索引 + 应用上次选择（语言包加载是异步的，先同步套中文快照） */
+  var wantLang = GD.I18N ? GD.I18N.init() : "zh";
+  if (GD.I18N && wantLang && wantLang !== "zh") {
+    GD.I18N.setLocale(wantLang);
+  }
+
     state = load() || E.newGame();
 
     var report = null;

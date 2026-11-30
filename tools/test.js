@@ -2854,5 +2854,56 @@ function playOne(s, plan, choice) {
     'paid=' + paid);
 })();
 
+/* ---------- 多语言运行时（i18n）---------- */
+(function () {
+  require('../js/i18n/index.js');
+  ['zh', 'en', 'ja', 'ru'].forEach(function (l) { require('../js/i18n/' + l + '.js'); });
+  var I = GD.I18N;
+  I.init();
+
+  var zhEvent = GD.EVENTS[0].title;
+  var zhGenre = GD.GENRES[1].name;
+  var zhStat = GD.STAT_NAMES.code;
+
+  ok('每种语言都有语言包', ['zh', 'en', 'ja', 'ru'].every(function (l) { return !!GD.I18N[l]; }),
+    Object.keys(GD.I18N).join(','));
+
+  var baseKeys = Object.keys(GD.I18N.zh).sort().join('|');
+  ok('语言包 key 完全对齐',
+    ['en', 'ja', 'ru'].every(function (l) { return Object.keys(GD.I18N[l]).sort().join('|') === baseKeys; }),
+    Object.keys(GD.I18N.zh).length + ' 条');
+
+  I.setLocale('en');
+  ok('切英文后类型名变了', GD.GENRES[1].name === 'Action', GD.GENRES[1].name);
+  ok('切英文后事件标题变了', GD.EVENTS[0].title !== zhEvent, GD.EVENTS[0].title);
+  ok('切英文后属性名变了', GD.STAT_NAMES.code === 'Code', GD.STAT_NAMES.code);
+  ok('切英文后宣发名变了', GD.MARKETING[0].name.length > 0, GD.MARKETING[0].name);
+
+  I.setLocale('ja');
+  ok('切日文生效', GD.GENRES[1].name === 'アクション', GD.GENRES[1].name);
+
+  I.setLocale('ru');
+  ok('切俄文生效', GD.GENRES[1].name === 'экшен', GD.GENRES[1].name);
+
+  I.setLocale('zh');
+  ok('切回中文：事件标题还原', GD.EVENTS[0].title === zhEvent, GD.EVENTS[0].title);
+  ok('切回中文：类型名还原', GD.GENRES[1].name === zhGenre, GD.GENRES[1].name);
+  ok('切回中文：属性名还原', GD.STAT_NAMES.code === zhStat, GD.STAT_NAMES.code);
+
+  ok('T 能取到译文', I.T('marketing.streamer.name').length > 0, I.T('marketing.streamer.name'));
+  ok('T 未知 key 原样返回', I.T('no.such.key') === 'no.such.key');
+
+  /* 变量替换：临时塞一个带占位符的 key */
+  GD.I18N.zh.__probe = '要 {n} 部';
+  I.setLocale('zh');
+  ok('T 支持 {占位符} 替换', I.T('__probe', { n: 3 }) === '要 3 部', I.T('__probe', { n: 3 }));
+  delete GD.I18N.zh.__probe;
+
+  /* 每个 key 都必须真的能落到字段上（否则就是白翻译） */
+  var total = Object.keys(GD.I18N.en).length;
+  var usable = Object.keys(GD.I18N.en).filter(function (k) { return I.T(k) !== k; }).length;
+  ok('英文包每一条都能落到字段', usable === total, usable + '/' + total);
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);
