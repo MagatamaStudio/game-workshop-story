@@ -160,7 +160,7 @@
     { id: 'slacker', name: '混子', desc: '日薪 −15%，品质 −6%', eff: { salaryPct: -0.15, qualityPct: -0.06 } },
     { id: 'keyboard', name: '键盘侠', desc: '开发速度 +7%，粉丝转化 +8%', eff: { speedPct: 0.07, fansPct: 0.08 } },
     { id: 'ocd', name: '强迫症', desc: '品质 +5%，开发速度 −4%', eff: { qualityPct: 0.05, speedPct: -0.04 } },
-    { id: 'nightshift', name: '夜班司机', desc: '开发速度 +9%，经验 −5%', eff: { speedPct: 0.09, xpPct: -0.05 } },
+    { id: 'nightshift', name: '夜班族', desc: '开发速度 +9%，经验 −5%', eff: { speedPct: 0.09, xpPct: -0.05 } },
     { id: 'inspired', name: '灵感型', desc: '品质 +9%，经验 −8%', eff: { qualityPct: 0.09, xpPct: -0.08 } },
     { id: 'steady', name: '稳如老狗', desc: '品质 +4%，日薪 −4%', eff: { qualityPct: 0.04, salaryPct: -0.04 } },
     { id: 'joker', name: '段子手', desc: '粉丝转化 +20%', eff: { fansPct: 0.20 } },
