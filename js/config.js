@@ -1271,6 +1271,17 @@ GD.DECLARATIONS_RETRY = [
     microAt: [0.15, 0.52, 0.88],   // 小决定出现的进度点
     microTtl: 6,                   // 不选就消失
 
+    /* 捉虫小游戏：开发期随机冒出 bug，点掉换品质，溜走只是没赚到 */
+    bug: {
+      firstIn: 3.5,        // 开发开始后多久冒第一只（秒）
+      everyMin: 2.8,       // 之后每隔多久
+      everyMax: 6.0,
+      life: 5.5,           // 停留多久，不点就溜走
+      maxAlive: 3,         // 同时最多几只
+      qualityPerBug: 0.4,  // 每只 +0.4% 品质
+      maxBonus: 6          // 一部作品最多 +6%
+    },
+
     /* 压货等档期：每多等一天，仓储与资金占用成本 */
     storagePerDay: 900,
 
@@ -1308,3 +1319,18 @@ GD.DECLARATIONS_RETRY = [
 /* 20 周，尾部长一点：长线销售更有戏 */
 
 })(window.GD = window.GD || {});
+
+  /* ---------------- 开局内容解锁 ----------------
+   * 玩家反馈：开局能选的类型太多，但都差不多，反而没得选。
+   * 改成只给 1 类型 / 1 题材 / 1 规模，做完作品后按顺序解锁。 */
+  GD.UNLOCK = {
+    startGenres: ['rpg'],
+    startThemes: ['fantasy'],
+    startScales: ['mid'],
+    /* 完成第 N 部作品时解锁对应阶段 */
+    steps: [
+      { at: 1, key: 'genres', label: '类型' },
+      { at: 2, key: 'themes', label: '题材' },
+      { at: 3, key: 'scales', label: '规模' }
+    ]
+  };

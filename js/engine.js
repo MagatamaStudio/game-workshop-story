@@ -1037,6 +1037,62 @@
     s.rulesPaid.push(r.from);
     return { type: 'paid', rule: r, cost: cost };
   };
+  /* ---------------- 开局内容解锁 ----------------
+   * 完成作品数决定解锁阶段：0=各 1 个，1=类型全开，2=题材全开，3=规模全开。
+   */
+  E.unlockLevel = function (s) {
+    var done = (s.history || []).length;
+    var steps = (GD.UNLOCK && GD.UNLOCK.steps) || [];
+    var lv = 0;
+    for (var i = 0; i < steps.length; i++) if (done >= steps[i].at) lv = i + 1;
+    return lv;
+  };
+
+  E.availableGenres = function (s) {
+    var lv = E.unlockLevel(s);
+    if (lv >= 1) return GD.GENRES.slice();
+    var ids = (GD.UNLOCK && GD.UNLOCK.startGenres) || [];
+    return GD.GENRES.filter(function (g) { return ids.indexOf(g.id) >= 0; });
+  };
+
+  E.availableThemes = function (s, genreId) {
+    var lv = E.unlockLevel(s);
+    if (lv >= 2) return GD.THEMES.slice();
+    var ids = (GD.UNLOCK && GD.UNLOCK.startThemes) || [];
+    return GD.THEMES.filter(function (t) { return ids.indexOf(t.id) >= 0; });
+  };
+
+  E.availableScales = function (s) {
+    var lv = E.unlockLevel(s);
+    if (lv >= 3) return GD.SCALES.slice();
+    var ids = (GD.UNLOCK && GD.UNLOCK.startScales) || [];
+    return GD.SCALES.filter(function (x) { return ids.indexOf(x.id) >= 0; });
+  };
+
+  /* 下一个解锁目标（给 UI 显示进度） */
+  E.nextUnlock = function (s) {
+    var done = (s.history || []).length;
+    var steps = (GD.UNLOCK && GD.UNLOCK.steps) || [];
+    for (var i = 0; i < steps.length; i++) {
+      if (done < steps[i].at) return { at: steps[i].at, left: steps[i].at - done, label: steps[i].label };
+    }
+    return null;
+  };
+
+  /* 把计划里不合法的类型/题材/规模拉回可用值（读旧存档或解锁后兜底） */
+  E.ensurePlanContent = function (s) {
+    if (!s.plan) return;
+    var gs = E.availableGenres(s);
+    var okG = gs.some(function (x) { return x.id === s.plan.genre; });
+    if (!okG && gs.length) s.plan.genre = gs[0].id;
+    var ts = E.availableThemes(s, s.plan.genre);
+    var okT = ts.some(function (x) { return x.id === s.plan.theme; });
+    if (!okT && ts.length) s.plan.theme = ts[0].id;
+    var sc = E.availableScales(s);
+    var okS = sc.some(function (x) { return x.id === s.plan.scale; });
+    if (!okS && sc.length) s.plan.scale = sc[0].id;
+  };
+
   /* ---------------- 组合收藏 ----------------
    * 10 类型 x 10 题材 = 100 格，开局每个类型给相性最高的 2 格（共 20）。
    * 其余靠玩拿到，三条路：
@@ -1841,6 +1897,8 @@
       salesPct: 0,
       eventsDone: 0,
       microDone: 0,
+      bugFixed: 0,
+      bugEscaped: 0,
       quality: 0,
       cost: lic,
       sequel: sq,
@@ -1933,6 +1991,45 @@
     return true;
   };
 
+  /* ---------------- 捉虫（开发期小游戏） ----------------
+   * 只加不减：点掉一只 bug 涨一点品质，溜走只是没赚到，不会倒扣。
+   * 这样玩家错过也不会被惩罚，纯粹是「手快有、手慢无」的正反馈。
+   */
+  E.bugConf = function () { return BAL.bug || {}; };
+
+  E.bugCap = function () {
+    var c = E.bugConf();
+    if (!c.qualityPerBug) return 0;
+    return Math.round((c.maxBonus || 0) / c.qualityPerBug);
+  };
+
+  /* 点掉一只：返回累计修好的只数（修满后返回 0，表示没涨） */
+  E.squashBug = function (s) {
+    if (s.phase !== 'developing' || !s.project) return 0;
+    var fixed = s.project.bugFixed || 0;
+    if (fixed >= E.bugCap()) return 0;
+    s.project.bugFixed = fixed + 1;
+    return s.project.bugFixed;
+  };
+
+  /* 溜走一只：只记数，不扣东西 */
+  E.escapeBug = function (s) {
+    if (!s.project) return 0;
+    s.project.bugEscaped = (s.project.bugEscaped || 0) + 1;
+    return s.project.bugEscaped;
+  };
+
+  /* 捉虫带来的品质倍率（1.0 ~ 1.06） */
+  E.bugQualityMul = function (p) {
+    var c = E.bugConf();
+    if (!c.qualityPerBug || !p) return 1;
+    var n = p.bugFixed || 0;
+    return 1 + Math.min(c.maxBonus || 0, n * c.qualityPerBug) / 100;
+  };
+
+  /* 已拿到的品质加成百分比，给 UI 显示 */
+  E.bugBonusPct = function (p) { return (E.bugQualityMul(p) - 1) * 100; };
+
   /* ---------------- 开发完成 → 评审 ---------------- */
 
   function rollQuality(s) {
@@ -1943,6 +2040,8 @@
     if (s.project.coop) q *= s.project.coop.qualityMul;
     /* 规模：大制作有更高的上限 */
     if (s.project.scale) q *= s.project.scale.quality;
+    /* 捉虫小游戏：点掉的 bug 换成品质 */
+    q *= E.bugQualityMul(s.project);
     q += Math.random() * 6 - 3;
     return Math.max(5, Math.min(100, q));
   }

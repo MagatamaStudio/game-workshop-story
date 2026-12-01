@@ -135,8 +135,15 @@
     if (ui.bound) return;      /* 只绑一次：界面初始化失败后重挂载不会重复响应 */
     ui.bound = true;
     document.addEventListener('click', function (ev) {
-      var t = ev.target.closest('[data-lang],[data-slot-rename],[data-slot-save],[data-slot-load],[data-slot-del],[data-act],[data-plan],[data-choice],[data-mode],[data-micro],[data-hire],[data-fire],[data-room],[data-port],[data-portto],[data-custom],[data-dec],[data-research],[data-rtab],[data-gear],[data-poach],[data-acquire],[data-mpick],[data-rebuild],[data-buyback],[data-train],[data-atab],[data-mkt]');
+      var t = ev.target.closest('[data-bug],[data-lang],[data-slot-rename],[data-slot-save],[data-slot-load],[data-slot-del],[data-act],[data-plan],[data-choice],[data-mode],[data-micro],[data-hire],[data-fire],[data-room],[data-port],[data-portto],[data-custom],[data-dec],[data-research],[data-rtab],[data-gear],[data-poach],[data-acquire],[data-mpick],[data-rebuild],[data-buyback],[data-train],[data-atab],[data-mkt]');
       if (!t) return;
+
+      /* 捉虫：点掉一只 bug，立刻换成品质 */
+      var bugId = t.getAttribute('data-bug');
+      if (bugId != null) {
+        squashBugEl(t);
+        return;
+      }
       GD.SFX.unlock();
 
       var rebuildId = t.getAttribute('data-rebuild');
@@ -1058,6 +1065,7 @@ UI.render = function () {
           var mEl = byId('micro');
           if (mEl) mEl.hidden = true;
         }
+        updateBugs();
       }
     } else if (s.phase === 'review') {
       updateReview();
@@ -1120,21 +1128,37 @@ UI.render = function () {
         GD.I18N.T('ui.0131') + (2 + GD.BAL.ngComboBonus) + GD.I18N.T('ui.0132') + E.comboCount(s) + ' / 100</div>';
     }
 
+  /* 开局内容解锁进度 */
+  var nu = E.nextUnlock(s);
+  if (nu) {
+    html += '<div class="unlock-hint"><b>' + GD.I18N.T('ui.0710') + nu.label +
+      GD.I18N.T('ui.0711') + nu.left + '</b></div>';
+  }
+
     html += GD.I18N.T('ui.0133');
+    var availG = E.availableGenres(s).map(function (x) { return x.id; });
     GD.GENRES.forEach(function (x) {
+      var open = availG.indexOf(x.id) >= 0;
       var hot = E.trendIsHotGenre(E.year(s), x.id);
-      html += '<button class="chip' + (x.id === s.plan.genre ? ' on' : '') + (hot ? ' hot' : '') +
-        '" data-plan="genre:' + x.id + '">' +
-        '<span class="ci">' + x.icon + '</span>' + esc(x.name) +
-        (hot ? GD.I18N.T('ui.0134') : '') + '</button>';
+      var cls = 'chip' + (x.id === s.plan.genre ? ' on' : '') + (open ? '' : ' lock') + (hot ? ' hot' : '');
+      html += '<button class="' + cls + '"' + (open ? '' : ' disabled title="' + esc(GD.I18N.T('ui.0138')) + '"') +
+        ' data-plan="genre:' + x.id + '">' +
+        '<span class="ci">' + (open ? x.icon : '🔒') + '</span>' + esc(x.name) +
+        (hot && open ? GD.I18N.T('ui.0134') : '') + '</button>';
     });
     html += '</div></div>';
 
+    var availT = E.availableThemes(s, s.plan.genre).map(function (x) { return x.id; });
+    var themesOpen = 0;
+    GD.THEMES.forEach(function (x) {
+      if (availT.indexOf(x.id) >= 0 && E.comboUnlocked(s, s.plan.genre, x.id)) themesOpen++;
+    });
     html += GD.I18N.T('ui.0135') +
-      GD.I18N.T('ui.0136') + E.comboThemes(s, s.plan.genre).length + ' / ' + GD.THEMES.length + '</span>' +
+      GD.I18N.T('ui.0136') + themesOpen + ' / ' + GD.THEMES.length + '</span>' +
       '</div><div class="chips">';
     GD.THEMES.forEach(function (x) {
-      var open = E.comboUnlocked(s, s.plan.genre, x.id);
+      var avail = availT.indexOf(x.id) >= 0;
+      var open = avail && E.comboUnlocked(s, s.plan.genre, x.id);
       var hot = E.trendIsHotTheme(E.year(s), x.id);
       var cls = 'chip' + (x.id === s.plan.theme ? ' on' : '') + (open ? '' : ' lock') + (hot ? ' hot' : '');
       var tip = open ? (hot ? GD.I18N.T('ui.0137') + GD.BAL.trendThemeSales.toFixed(2) : '') : GD.I18N.T('ui.0138');
@@ -1195,10 +1219,14 @@ UI.render = function () {
     html += '</div></div>';
 
     html += GD.I18N.T('ui.0149');
+    var availS = E.availableScales(s).map(function (x) { return x.id; });
     GD.SCALES.forEach(function (x) {
+      var open = availS.indexOf(x.id) >= 0;
       var on = (s.plan.scale || 'mid') === x.id;
-      html += '<button class="chip' + (on ? ' on' : '') + '" data-plan="scale:' + x.id + '" title="' +
-        esc(x.desc) + '">' + esc(x.name) +
+      html += '<button class="chip' + (on ? ' on' : '') + (open ? '' : ' lock') + '"' +
+        (open ? '' : ' disabled') + ' data-plan="scale:' + x.id + '" title="' +
+        esc(open ? x.desc : GD.I18N.T('ui.0138')) + '">' +
+        (open ? '' : '<span class="ci">🔒</span>') + esc(x.name) +
         GD.I18N.T('ui.0150') + x.cost.toFixed(2) + '</span></button>';
     });
     html += '</div></div>';
@@ -1281,11 +1309,91 @@ UI.render = function () {
       GD.I18N.T('ui.0187') +
       '</div>' +
       '<div class="micro" id="micro" hidden></div>' +
+      '<div class="bug-bar">' + GD.I18N.T('ui.0720') +
+      '<b id="bug-n">' + ((s.project && s.project.bugFixed) || 0) + '</b>' +
+      GD.I18N.T('ui.0721') +
+      '<b id="bug-b">' + E.bugBonusPct(s.project).toFixed(1) + '%</b>' +
+      '</div>' +
+      '<div class="bug-layer" id="bug-layer"></div>' +
       '<div class="devlog" id="devlog"></div>' +
       '</div>';
     el.hint.textContent = GD.I18N.T('ui.0188');
     ui.logCount = -1;
     ui.microUid = null;
+    ui.bugs = null;
+  }
+
+  /* ---------------- 捉虫小游戏 ---------------- */
+
+  function syncBugBar() {
+    var n = byId('bug-n'), p = byId('bug-b');
+    if (n && s.project) n.textContent = String(s.project.bugFixed || 0);
+    if (p && s.project) p.textContent = E.bugBonusPct(s.project).toFixed(1) + '%';
+  }
+
+  function squashBugEl(el) {
+    var b = ui.bugs;
+    if (!b) return;
+    var uid = Number(el.getAttribute('data-bug'));
+    var idx = -1;
+    for (var i = 0; i < b.list.length; i++) if (b.list[i].uid === uid) { idx = i; break; }
+    if (idx < 0) return;
+    b.list.splice(idx, 1);
+    el.classList.add('squash');
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
+
+    var n = E.squashBug(s);
+    if (n) {
+      GD.SFX.coin();
+      UI.toast(GD.I18N.T('ui.0722') + E.bugBonusPct(s.project).toFixed(1) + '%');
+    } else {
+      GD.SFX.click();
+      UI.toast(GD.I18N.T('ui.0724'));
+    }
+    syncBugBar();
+  }
+
+  /* 每帧调用：冒 bug、爬动、到点溜走（溜走不扣任何东西） */
+  function updateBugs() {
+    var layer = byId('bug-layer');
+    if (!layer || !s.project) return;
+    var c = E.bugConf();
+    if (!c.everyMin) return;
+
+    var now = Date.now() / 1000;
+    var b = ui.bugs;
+    if (!b) {
+      b = ui.bugs = { next: now + (c.firstIn || 4), list: [], uid: 0 };
+      layer.innerHTML = '';
+    }
+
+    var pr = s.project.progress;
+    if (pr > 0.03 && pr < 0.97 && b.list.length < (c.maxAlive || 3) && now >= b.next) {
+      b.next = now + c.everyMin + Math.random() * Math.max(0, (c.everyMax || c.everyMin) - c.everyMin);
+      b.uid++;
+      var node = document.createElement('button');
+      node.className = 'bug';
+      node.setAttribute('data-bug', String(b.uid));
+      node.setAttribute('title', GD.I18N.T('ui.0723'));
+      node.textContent = '🐛';
+      node.style.left = (4 + Math.random() * 84).toFixed(1) + '%';
+      node.style.top = (10 + Math.random() * 72).toFixed(1) + '%';
+      layer.appendChild(node);
+      b.list.push({ uid: b.uid, el: node, die: now + (c.life || 5) });
+    }
+
+    for (var i = b.list.length - 1; i >= 0; i--) {
+      var it = b.list[i];
+      if (now >= it.die) {
+        if (it.el.parentNode) it.el.parentNode.removeChild(it.el);
+        b.list.splice(i, 1);
+        E.escapeBug(s);
+      } else {
+        it.el.style.transform = 'translate(' + (Math.sin(now * 1.7 + it.uid) * 5).toFixed(1) +
+          'px,' + (Math.cos(now * 1.2 + it.uid) * 3).toFixed(1) + 'px)';
+      }
+    }
+    syncBugBar();
   }
 
   function renderMicro() {

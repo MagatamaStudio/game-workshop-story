@@ -2980,5 +2980,135 @@ function playOne(s, plan, choice) {
   I.setLocale('zh');
 })();
 
+/* ---------- 捉虫小游戏 ---------- */
+(function () {
+  require('../js/engine.js');
+  var E = GD.Engine, BAL = GD.BAL;
+
+  var s = E.newGame();
+  E.startProject(s, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+  ok('捉虫：开局修好 0 只', (s.project.bugFixed || 0) === 0 && s.project.bugEscaped === 0);
+  ok('捉虫：没修时品质倍率 1', near(E.bugQualityMul(s.project), 1) && near(E.bugBonusPct(s.project), 0));
+
+  ok('捉虫：点掉一只返回 1', E.squashBug(s) === 1 && s.project.bugFixed === 1);
+  ok('捉虫：一只 = +0.4% 品质',
+    near(E.bugBonusPct(s.project), BAL.bug.qualityPerBug), String(E.bugBonusPct(s.project)));
+
+  /* 修到上限就不再涨 */
+  for (var i = 0; i < 100; i++) E.squashBug(s);
+  ok('捉虫：修到上限封顶', s.project.bugFixed === E.bugCap(), String(s.project.bugFixed));
+  ok('捉虫：上限就是 maxBonus', near(E.bugBonusPct(s.project), BAL.bug.maxBonus),
+    String(E.bugBonusPct(s.project)));
+  ok('捉虫：修满后再点返回 0', E.squashBug(s) === 0);
+
+  /* 溜走只记数，不扣东西 */
+  var before = E.bugBonusPct(s.project);
+  ok('捉虫：溜走返回 1', E.escapeBug(s) === 1);
+  ok('捉虫：溜走不扣品质', near(E.bugBonusPct(s.project), before));
+
+  /* 非开发期点不了 */
+  var s2 = E.newGame();
+  ok('捉虫：企划期点不了', E.squashBug(s2) === 0 && (s2.project === null || !s2.project));
+
+  /* 品质结算真的吃到了加成：把随机钉死再对比 */
+  var realRandom = Math.random;
+  Math.random = function () { return 0.5; };
+  try {
+    var a = E.newGame();
+    E.startProject(a, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+    E.finishDev(a);
+    var q0 = a.project.quality;
+
+    var b = E.newGame();
+    E.startProject(b, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+    for (var j = 0; j < E.bugCap(); j++) E.squashBug(b);
+    E.finishDev(b);
+    var q1 = b.project.quality;
+
+    ok('捉虫：结算品质真的变高', q1 > q0, q0.toFixed(2) + ' → ' + q1.toFixed(2));
+    ok('捉虫：提升幅度等于 maxBonus',
+      near(q1 / q0, 1 + BAL.bug.maxBonus / 100, 0.01),
+      (q1 / q0).toFixed(4) + ' vs ' + (1 + BAL.bug.maxBonus / 100).toFixed(4));
+  } finally {
+    Math.random = realRandom;
+  }
+
+  /* 旧存档没有 bugFixed 字段不能崩 */
+  var old = E.newGame();
+  E.startProject(old, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+  delete old.project.bugFixed;
+  ok('捉虫：旧存档缺字段不崩', near(E.bugQualityMul(old.project), 1) && E.squashBug(old) === 1);
+})();
+
+/* ---------- 开局内容解锁（类型 → 题材 → 规模）---------- */
+(function () {
+  require('../js/engine.js');
+  var E = GD.Engine;
+
+  var s = E.newGame();
+  ok('解锁：开局等级 0', E.unlockLevel(s) === 0, String(E.unlockLevel(s)));
+  ok('解锁：开局 1 类型', E.availableGenres(s).length === 1, String(E.availableGenres(s).length));
+  ok('解锁：开局 1 题材', E.availableThemes(s, 'rpg').length === 1,
+    String(E.availableThemes(s, 'rpg').length));
+  ok('解锁：开局 1 规模', E.availableScales(s).length === 1, String(E.availableScales(s).length));
+  var nu0 = E.nextUnlock(s);
+  ok('解锁：下一个目标是类型', !!nu0 && nu0.at === 1 && nu0.left === 1 && nu0.label === '类型',
+    JSON.stringify(nu0));
+
+  /* 把不合法的企划拉回可用值 */
+  s.plan.genre = 'rhythm'; s.plan.theme = 'cyber'; s.plan.scale = 'large';
+  E.ensurePlanContent(s);
+  ok('解锁：锁住的类型被拉回', s.plan.genre === 'rpg', s.plan.genre);
+  ok('解锁：锁住的题材被拉回', s.plan.theme === 'fantasy', s.plan.theme);
+  ok('解锁：锁住的规模被拉回', s.plan.scale === 'mid', s.plan.scale);
+  s.plan.genre = 'rpg'; s.plan.theme = 'fantasy'; s.plan.scale = 'mid';
+  E.ensurePlanContent(s);
+  ok('解锁：合法的企划不动', s.plan.genre === 'rpg' && s.plan.theme === 'fantasy' && s.plan.scale === 'mid');
+
+  /* 做完 1 部：类型全开 */
+  s.history.push({ genre: 'rpg', theme: 'fantasy' });
+  ok('解锁：1 部后等级 1', E.unlockLevel(s) === 1);
+  ok('解锁：1 部后类型全开', E.availableGenres(s).length === GD.GENRES.length,
+    String(E.availableGenres(s).length));
+  ok('解锁：1 部后题材仍锁', E.availableThemes(s, 'rpg').length === 1,
+    String(E.availableThemes(s, 'rpg').length));
+  var nu1 = E.nextUnlock(s);
+  ok('解锁：1 部后下一个是题材', !!nu1 && nu1.at === 2 && nu1.left === 1 && nu1.label === '题材',
+    JSON.stringify(nu1));
+
+  /* 做完 2 部：题材全开 */
+  s.history.push({ genre: 'action', theme: 'cyber' });
+  ok('解锁：2 部后等级 2', E.unlockLevel(s) === 2);
+  ok('解锁：2 部后题材全开', E.availableThemes(s, 'rpg').length === GD.THEMES.length,
+    String(E.availableThemes(s, 'rpg').length));
+  ok('解锁：2 部后规模仍锁', E.availableScales(s).length === 1);
+  var nu2 = E.nextUnlock(s);
+  ok('解锁：2 部后下一个是规模', !!nu2 && nu2.at === 3 && nu2.label === '规模', JSON.stringify(nu2));
+
+  /* 做完 3 部：规模全开，没有下一个目标 */
+  s.history.push({ genre: 'action', theme: 'cyber' });
+  ok('解锁：3 部后等级 3', E.unlockLevel(s) === 3);
+  ok('解锁：3 部后规模全开', E.availableScales(s).length === GD.SCALES.length,
+    String(E.availableScales(s).length));
+  ok('解锁：全解锁后没有下一个目标', E.nextUnlock(s) === null);
+
+  /* 解锁后原先被拉回的企划可以重新选 */
+  s.plan.genre = 'rhythm'; s.plan.theme = 'cyber'; s.plan.scale = 'large';
+  E.ensurePlanContent(s);
+  ok('解锁：全开后可自由选', s.plan.genre === 'rhythm' && s.plan.theme === 'cyber' &&
+    s.plan.scale === 'large', s.plan.genre + '/' + s.plan.theme + '/' + s.plan.scale);
+
+  /* 旧存档（没有 history 字段）不能崩 */
+  var legacy = E.newGame();
+  delete legacy.history;
+  ok('解锁：旧存档缺 history 不崩', E.unlockLevel(legacy) === 0 &&
+    E.availableGenres(legacy).length === 1);
+
+  /* 开局就能立项（默认企划合法） */
+  var s2 = E.newGame();
+  E.ensurePlanContent(s2);
+  ok('解锁：开局默认企划可立项', !!E.startProject(s2, s2.plan));
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

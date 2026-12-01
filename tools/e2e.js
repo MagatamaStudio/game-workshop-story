@@ -134,7 +134,11 @@ function connect(wsUrl) {
       desks: document.querySelectorAll('.desk').length,
       avatars: document.querySelectorAll('.avatar svg').length,
       genres: document.querySelectorAll('[data-plan^="genre:"]').length,
+      genresOpen: [...document.querySelectorAll('[data-plan^="genre:"]')].filter(c => !c.disabled).length,
       themes: document.querySelectorAll('[data-plan^="theme:"]').length,
+      themesOpen: [...document.querySelectorAll('[data-plan^="theme:"]')].filter(c => !c.disabled).length,
+      scales: document.querySelectorAll('[data-plan^="scale:"]').length,
+      scalesOpen: [...document.querySelectorAll('[data-plan^="scale:"]')].filter(c => !c.disabled).length,
       leaders: document.querySelectorAll('[data-plan^="leader:"]').length,
       platforms: document.querySelectorAll('[data-plan^="platform:"]').length,
       platformCode: (document.querySelector('#platform') || {}).textContent || '',
@@ -142,6 +146,7 @@ function connect(wsUrl) {
       phase: GD.getState().phase,
       money: GD.getState().money,
       rep: (document.querySelector('#rep') || {}).textContent || '',
+    unlockHint: !!document.querySelector('#stage .unlock-hint'),
       stage: r(q('#stage')), office: r(q('.office'))
     };
   })()`);
@@ -149,9 +154,15 @@ function connect(wsUrl) {
   check('无横向溢出', first.overflow <= 0, 'overflow=' + first.overflow);
   check('顶栏显示声望', first.rep === '0', first.rep);
   check('办公室有 3 个人', first.desks === 3 && first.avatars === 3);
-  check('企划有 10 类型 / 10 题材 / 3 主创',
-    first.genres === 10 && first.themes === 10 && first.leaders === 3,
-    first.genres + '/' + first.themes + '/' + first.leaders);
+  /* 开局内容锁定：可点的只有 1 类型 / 1 题材 / 1 规模，其余显示锁 */
+  check('开局只有 1 类型 1 题材 1 规模可点',
+    first.genresOpen === 1 && first.themesOpen === 1 && first.scalesOpen === 1 && first.leaders === 3,
+    'open=' + first.genresOpen + '/' + first.themesOpen + '/' + first.scalesOpen +
+    ' · all=' + first.genres + '/' + first.themes + '/' + first.scales);
+  check('开局其余选项带锁但不消失',
+    first.genres === 10 && first.themes === 10 && first.scales === 3,
+    'all=' + first.genres + '/' + first.themes + '/' + first.scales);
+  check('开局显示解锁进度提示', first.unlockHint === true);
   check('1972 年只有街机一个平台',
     first.platforms === 1 && first.platformCode.indexOf('雅达瑞') === 0, first.platformCode);
   check('预告面板 9 项（含规模与趋势）', first.previews >= 9, 'pv=' + first.previews);
@@ -322,15 +333,23 @@ function connect(wsUrl) {
     const st = GD.getState();
     const yr = GD.Engine.year(st);
     const t = GD.Engine.trendFor(yr);
+    /* 热门 chip 需要类型全解锁才看得全：临时塞满历史再测 */
+    const keepHist = st.history.slice();
+    st.history = [{}, {}, {}];
+    GD.UI.rebuild();
     const hotChips = [...document.querySelectorAll('.chips .chip.hot')];
     const bars = document.querySelector('#stage .trend-bar');
     const pvLabels = [...document.querySelectorAll('#stage .preview .pv label')].map(x => x.textContent);
+    const hotThemes0 = document.querySelectorAll('[data-plan^="theme:"].hot').length;
+    const hotGenres0 = document.querySelectorAll('[data-plan^="genre:"].hot').length;
+    st.history = keepHist;
+    GD.UI.render();
     return {
       bar: !!bars,
       barText: bars ? bars.textContent : '',
       hot: hotChips.length,
-      hotGenres: document.querySelectorAll('[data-plan^="genre:"].hot').length,
-      hotThemes: document.querySelectorAll('[data-plan^="theme:"].hot').length,
+    hotGenres: hotGenres0,
+    hotThemes: hotThemes0,
       wantGenre: GD.Engine.trendIsHotGenre(yr, st.plan.genre) ? 1 : 0,
       previewLabels: pvLabels,
       trend: GD.Engine.trendSalesMul(yr, st.plan.genre, st.plan.theme)
@@ -665,6 +684,8 @@ function connect(wsUrl) {
       s.day = (1985 - GD.BAL.startYear) * GD.BAL.daysPerYear;
       s.phase = 'planning';
       s.plan.scale = 'mid';
+      var keepHist2 = s.history.slice();
+      s.history = [{}, {}, {}];   /* 解锁规模 */
       GD.UI.render();
       out.chips = document.querySelectorAll('#stage [data-plan^="scale:"]').length;
       out.midOn = document.querySelectorAll('#stage [data-plan="scale:mid"].on').length;
@@ -675,6 +696,7 @@ function connect(wsUrl) {
         function (x) { return x.textContent; }).join(' | ');
     } catch (e) { out.err = String((e && e.message) || e); }
     s.day = keepDay; s.plan.scale = keepScale;
+    s.history = keepHist2;
     GD.UI.render();
     return out;
   })()`);
@@ -876,20 +898,42 @@ function connect(wsUrl) {
   /* 题材现在要先解锁，所以挑一个当前类型下已经开放的题材来点 */
   var themePick = await evalJs(`(() => {
     const st = GD.getState();
-    const before = st.plan.theme;
-    const open = GD.Engine.comboThemes(st, st.plan.genre).filter(id => id !== before);
-    const target = open[0];
-    document.querySelector('[data-plan="theme:' + target + '"]').click();
-    return { before: before, target: target };
+    /* 开局只开了 1 个题材，测「点题材改企划」先临时把题材全解锁，测完还原 */
+    const keepH = st.history.slice();
+    const keepTheme = st.plan.theme;
+    st.history = [{}, {}];
+    GD.UI.rebuild();
+    const before = GD.getState().plan.theme;
+    const avail = GD.Engine.availableThemes(st, st.plan.genre).map(x => x.id);
+    const target = avail.filter(id => id !== before &&
+      GD.Engine.comboUnlocked(st, st.plan.genre, id))[0];
+    const el = target && document.querySelector('[data-plan="theme:' + target + '"]');
+    if (!el) {
+      st.history = keepH; GD.UI.rebuild();
+      return { miss: 1, before: before, avail: avail };
+    }
+    el.click();
+    const after = GD.getState().plan.theme;
+    const out = {
+      before: before, target: target, after: after,
+      platOn: document.querySelectorAll('#stage [data-plan^="platform:"].on').length,
+      coopOn: document.querySelectorAll('#stage [data-plan^="coop:"].on').length
+    };
+    st.history = keepH;
+    GD.getState().plan.theme = keepTheme;
+    GD.UI.rebuild();
+    return out;
   })()`);
+  check('题材 chip 能在页面上找到', themePick.miss !== 1, JSON.stringify(themePick));
+  check('点击题材会改变企划', themePick.after === themePick.target &&
+    themePick.platOn === 1 && themePick.coopOn === 1,
+    themePick.before + ' → ' + themePick.after + ' plat=' + themePick.platOn + ' coop=' + themePick.coopOn);
   await sleep(200);
   var afterPick = await evalJs(`({ theme: GD.getState().plan.theme, on: document.querySelectorAll('.chip.on').length,
     platOn: document.querySelectorAll('#stage [data-plan^="platform:"].on').length,
     coopOn: document.querySelectorAll('#stage [data-plan^="coop:"].on').length })`);
-  check('点击题材会改变企划', afterPick.theme === themePick.target && afterPick.platOn === 1 &&
-    afterPick.coopOn === 1,
-    themePick.before + ' → theme=' + afterPick.theme + ' on=' + afterPick.on +
-    ' plat=' + afterPick.platOn + ' coop=' + afterPick.coopOn);
+  check('还原后企划仍是合法组合', afterPick.theme === themePick.before && afterPick.platOn === 1,
+    'theme=' + afterPick.theme + ' plat=' + afterPick.platOn);
 
   /* ---------- 2.5 怎么玩（帮助）面板 ---------- */
   var helpUI = await evalJs(`(function () {
@@ -1078,10 +1122,19 @@ function connect(wsUrl) {
   check('点免费选项能关掉事件', negEvent.resolved === true && negEvent.choice === '婉拒',
     'resolved=' + negEvent.resolved + ' choice=' + negEvent.choice);
 
-  /* ---------- 3. 立项 ---------- */
-  var moneyBefore = await evalJs(`GD.getState().money`);
-  await evalJs(`document.querySelector('[data-act="go"]').click()`);
-  await sleep(300);
+/* ---------- 3. 立项 ---------- */
+/* 前面的测试已产生历史，临时清空才能测「首部作品免授权费」 */
+var keepHistForLic = await evalJs(`(function(){var s=GD.getState();var h=s.history;s.history=[];GD.UI.rebuild();return h.length;})()`);
+/* 同步捕获扣费：点击与读钱在同一次 evaluate 里，中间不跑 tick，不会混进工资 */
+  var paidNow = await evalJs(`(function(){
+    var s = GD.getState();
+    var el = document.querySelector('[data-act="go"]');
+    if (!el) return { miss: 1, phase: s.phase, stage: (document.getElementById('stage') || {}).innerHTML.slice(0, 120) };
+    var m = s.money; el.click();
+    return { paid: m - s.money };
+  })()`);
+await sleep(300);
+
   var started = await evalJs(`({
     phase: GD.getState().phase,
     money: GD.getState().money,
@@ -1096,10 +1149,60 @@ function connect(wsUrl) {
   check('每日成本显示的是数字不是 NaN', started.cost.indexOf('NaN') < 0 && /\d/.test(started.cost), started.cost);
   /* 首部作品免授权费：这里只该扣工资，不该扣授权费 */
   check('首部作品不扣授权费',
-    moneyBefore - started.money < 6000 && moneyBefore - started.money >= 0,
-    'paid ' + (moneyBefore - started.money));
+    !paidNow.miss && paidNow.paid < 6000 && paidNow.paid >= 0,
+    paidNow.miss ? ('no go btn · phase=' + paidNow.phase + ' · ' + paidNow.stage) : ('paid ' + paidNow.paid));
+/* 恢复历史长度 */
+await evalJs(`(function(){var s=GD.getState();while(s.history.length < ${keepHistForLic}) s.history.push({}); GD.UI.rebuild();})()`);
+await sleep(150);
+
   check('主创被高亮', started.active === 1, 'active=' + started.active);
   check('进度开始推进', started.progress > 0, 'p=' + started.progress.toFixed(3));
+
+  /* ---------- 3.5 捉虫小游戏 ---------- */
+  var bugUI = await evalJs(`({
+    layer: !!document.getElementById('bug-layer'),
+    bar: !!document.querySelector('.bug-bar'),
+    count: (document.getElementById('bug-n') || {}).textContent || '',
+    pct: (document.getElementById('bug-b') || {}).textContent || '',
+    conf: !!(GD.Engine.bugConf() && GD.Engine.bugConf().qualityPerBug)
+  })`);
+  check('开发界面有捉虫层与计数',
+    bugUI.layer === true && bugUI.bar === true && bugUI.conf === true && bugUI.count === '0',
+    JSON.stringify(bugUI));
+
+  /* 等第一只 bug 冒出来（配置是开发 3.5 秒后） */
+  var spawned = null;
+  for (var bi = 0; bi < 40 && !spawned; bi++) {
+    await sleep(250);
+    spawned = await evalJs(`(() => {
+      const b = document.querySelector('#bug-layer .bug');
+      return b ? { n: document.querySelectorAll('#bug-layer .bug').length, left: b.style.left, top: b.style.top } : null;
+    })()`);
+  }
+  check('开发期会冒出可点的 bug', !!spawned && spawned.n >= 1, JSON.stringify(spawned));
+
+  var squash = await evalJs(`(() => {
+    const st = GD.getState();
+    const before = st.project.bugFixed || 0;
+    const b = document.querySelector('#bug-layer .bug');
+    if (!b) return { miss: 1 };
+    b.click();
+    return {
+      before: before,
+      fixed: st.project.bugFixed || 0,
+      pct: GD.Engine.bugBonusPct(st.project),
+      left: document.querySelectorAll('#bug-layer .bug').length,
+      bar: (document.getElementById('bug-n') || {}).textContent || '',
+      barPct: (document.getElementById('bug-b') || {}).textContent || '',
+      toast: [...document.querySelectorAll('#toasts .toast')].map(x => x.textContent).join(' | ')
+    };
+  })()`);
+  check('点掉 bug 会记数并涨品质',
+    !squash.miss && squash.fixed === squash.before + 1 && squash.pct > 0,
+    'fixed=' + squash.fixed + ' pct=' + (squash.pct || 0).toFixed(2));
+  check('捉虫计数同步到界面', squash.bar === String(squash.fixed) && /%$/.test(squash.barPct || ''),
+    squash.bar + ' / ' + squash.barPct);
+  check('点掉 bug 会弹提示', (squash.toast || '').indexOf('bug') >= 0, squash.toast);
 
   /* ---------- 4. 开发档位与烧钱 ---------- */
   var modes = await evalJs(`({
@@ -1254,24 +1357,50 @@ function connect(wsUrl) {
     const chips = [...document.querySelectorAll('[data-plan^="theme:"]')];
     const locked = chips.filter(c => c.disabled);
     const open = chips.filter(c => !c.disabled);
+    const availT = GD.Engine.availableThemes(st, st.plan.genre).map(x => x.id);
     return {
+      lv: GD.Engine.unlockLevel(st),
       total: chips.length,
       open: open.length,
-      expectOpen: GD.Engine.comboThemes(st, st.plan.genre).length,
+      expectOpen: availT.filter(id => GD.Engine.comboUnlocked(st, st.plan.genre, id)).length,
       locked: locked.length,
       lockedLook: locked.every(c => c.classList.contains('lock')
         && c.querySelector('.ci').textContent === '🔒'),
       hint: (document.querySelector('.plan-label-hint') || {}).textContent || '',
+      genresOpen: [...document.querySelectorAll('[data-plan^="genre:"]')].filter(c => !c.disabled).length,
+      scalesOpen: [...document.querySelectorAll('[data-plan^="scale:"]')].filter(c => !c.disabled).length,
       combos: GD.Engine.comboCount(st)
     };
   })()`);
   check('题材一定显示 10 个', lockUI.total === 10, String(lockUI.total));
-  check('已解锁题材数 = 该类型解锁数', lockUI.open === lockUI.expectOpen,
+  check('已解锁题材数 = 可用 x 已收藏', lockUI.open === lockUI.expectOpen,
     lockUI.open + ' vs ' + lockUI.expectOpen);
   check('没解锁的题材都带锁', lockUI.locked === 10 - lockUI.open && lockUI.lockedLook === true,
     'locked=' + lockUI.locked);
   check('题材标题显示已解锁进度', lockUI.hint.indexOf('已解锁') >= 0, lockUI.hint);
   check('玩过一部之后组合比开局多', lockUI.combos > 20, String(lockUI.combos));
+  check('第一部做完解锁全部类型，题材与规模仍锁', lockUI.lv === 1 && lockUI.genresOpen === 10 &&
+    lockUI.scalesOpen === 1, 'lv=' + lockUI.lv + ' genres=' + lockUI.genresOpen + ' scales=' + lockUI.scalesOpen);
+
+  /* 做完 3 部：规模也解锁，解锁提示消失 */
+  var allOpen = await evalJs(`(() => {
+    const st = GD.getState();
+    const keep = st.history.slice();
+    st.history = [{}, {}, {}];
+    GD.UI.rebuild();
+    const out = {
+      genres: [...document.querySelectorAll('[data-plan^="genre:"]')].filter(c => !c.disabled).length,
+      scales: [...document.querySelectorAll('[data-plan^="scale:"]')].filter(c => !c.disabled).length,
+      hint: !!document.querySelector('#stage .unlock-hint'),
+      next: GD.Engine.nextUnlock(st)
+    };
+    st.history = keep;
+    GD.UI.rebuild();
+    return out;
+  })()`);
+  check('做完 3 部后类型与规模全开、提示消失',
+    allOpen.genres === 10 && allOpen.scales === 3 && allOpen.hint === false && allOpen.next === null,
+    'g=' + allOpen.genres + ' s=' + allOpen.scales + ' hint=' + allOpen.hint);
 
   var lockClick = await evalJs(`(() => {
     const chip = [...document.querySelectorAll('[data-plan^="theme:"]')].find(c => c.disabled);
@@ -1282,14 +1411,21 @@ function connect(wsUrl) {
   check('点锁着的题材不会改企划', lockClick.had === true && lockClick.same === true);
 
   var snapUI = await evalJs(`(() => {
+    /* 类型全解锁才点得到 rhythm：临时塞历史，测完立刻还原 */
+    const keepHist = GD.getState().history.slice();
+    GD.getState().history = [{}, {}, {}];
+    GD.UI.rebuild();
     document.querySelector('[data-plan="genre:rhythm"]').click();
     const st = GD.getState();
-    return {
+    const out = {
       genre: st.plan.genre,
       theme: st.plan.theme,
       ok: GD.Engine.comboUnlocked(st, st.plan.genre, st.plan.theme),
       open: [...document.querySelectorAll('[data-plan^="theme:"]')].filter(c => !c.disabled).length
     };
+    GD.getState().history = keepHist;
+    GD.UI.rebuild();
+    return out;
   })()`);
   check('换类型后题材自动落到已解锁的',
     snapUI.genre === 'rhythm' && snapUI.ok === true && snapUI.open > 0, JSON.stringify(snapUI));
@@ -1299,7 +1435,9 @@ function connect(wsUrl) {
   /* ---------- 8.45 续作 ---------- */
   var seqUI = await evalJs(`(() => {
     const st = GD.getState();
-    st.history[0].copies = 120000;
+    window.__e2eKeepHist = st.history.slice();
+    st.history = [{ genre: 'rpg', theme: 'fantasy', name: '前作', copies: 120000 }, {}, {}];
+    GD.UI.rebuild();
     /* 点同类型不会触发重建，先切走再切回来 */
     document.querySelector('[data-plan="genre:rhythm"]').click();
     document.querySelector('[data-plan="genre:rpg"]').click();
@@ -1334,10 +1472,12 @@ function connect(wsUrl) {
     seqPick.preview.indexOf('续作') >= 0 && seqPick.preview.indexOf('销量 ×') >= 0, seqPick.preview);
   check('作品名占位符带系列编号', / 2$/.test(seqPick.placeholder), seqPick.placeholder);
 
-  /* 清掉续作，别影响后面的流程 */
+  /* 清掉续作与临时历史，别影响后面的流程 */
   await evalJs(`(() => {
-    GD.getState().plan.sequel = null;
-    document.querySelector('[data-plan="genre:rpg"]').click();
+    const st = GD.getState();
+    st.plan.sequel = null;
+    if (window.__e2eKeepHist) { st.history = window.__e2eKeepHist; delete window.__e2eKeepHist; }
+    GD.UI.rebuild();
   })()`);
   await sleep(150);
 
