@@ -1008,6 +1008,7 @@ UI.render = function () {
   function updateStage() {
     if (s.phase === 'planning') {
       /* 老存档 / 换类型后题材可能还锁着，先纠正再算签名，避免多重建一帧 */
+      E.ensurePlanContent(s);
       E.ensurePlanCombo(s);
       /* 选中的平台可能已经退市了，换到最新可用平台 */
       E.ensurePlanPlatform(s);
@@ -1128,11 +1129,13 @@ UI.render = function () {
         GD.I18N.T('ui.0131') + (2 + GD.BAL.ngComboBonus) + GD.I18N.T('ui.0132') + E.comboCount(s) + ' / 100</div>';
     }
 
-  /* 开局内容解锁进度 */
+  /* 开局内容解锁进度：再做 N 部作品即可解锁：类型 */
   var nu = E.nextUnlock(s);
   if (nu) {
-    html += '<div class="unlock-hint"><b>' + GD.I18N.T('ui.0710') + nu.label +
-      GD.I18N.T('ui.0711') + nu.left + '</b></div>';
+    var nuLabel = GD.I18N.T(nu.key === 'themes' ? 'ui.0731' :
+      (nu.key === 'scales' ? 'ui.0732' : 'ui.0730'));
+    html += '<div class="unlock-hint"><b>' + GD.I18N.T('ui.0710') + nu.left +
+      GD.I18N.T('ui.0711') + nuLabel + '</b></div>';
   }
 
     html += GD.I18N.T('ui.0133');

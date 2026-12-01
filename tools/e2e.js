@@ -147,6 +147,7 @@ function connect(wsUrl) {
       money: GD.getState().money,
       rep: (document.querySelector('#rep') || {}).textContent || '',
     unlockHint: !!document.querySelector('#stage .unlock-hint'),
+    unlockText: (document.querySelector('#stage .unlock-hint') || {}).textContent || '',
       stage: r(q('#stage')), office: r(q('.office'))
     };
   })()`);
@@ -163,6 +164,8 @@ function connect(wsUrl) {
     first.genres === 10 && first.themes === 10 && first.scales === 3,
     'all=' + first.genres + '/' + first.themes + '/' + first.scales);
   check('开局显示解锁进度提示', first.unlockHint === true);
+  check('解锁提示文案通顺（再做 1 部…解锁：类型）',
+    /再做\s*1\s*部作品即可解锁：类型/.test(first.unlockText || ''), first.unlockText);
   check('1972 年只有街机一个平台',
     first.platforms === 1 && first.platformCode.indexOf('雅达瑞') === 0, first.platformCode);
   check('预告面板 9 项（含规模与趋势）', first.previews >= 9, 'pv=' + first.previews);
