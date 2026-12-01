@@ -3124,6 +3124,31 @@ function playOne(s, plan, choice) {
   ok('捉虫：溜走返回 1', E.escapeBug(s) === 1);
   ok('捉虫：溜走不扣品质', near(E.bugBonusPct(s.project), before));
 
+  /* 顽固 bug：要连点两下，但值两份 */
+  var t = E.newGame();
+  E.startProject(t, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+  E.squashBug(t, 2);
+  ok('捉虫：顽固 bug 值两份', near(E.bugBonusPct(t.project), BAL.bug.qualityPerBug * 2),
+    E.bugBonusPct(t.project).toFixed(2) + '%');
+  ok('捉虫：顽固 bug 只算一只', t.project.bugFixed === 1, String(t.project.bugFixed));
+
+  var realRnd = Math.random;
+  Math.random = function () { return 0.5; };
+  try {
+    BAL.bug.toughChance = 0;
+    ok('捉虫：概率 0 时不冒顽固版', E.rollBug().tough === false && E.rollBug().hp === 1);
+    BAL.bug.toughChance = 1;
+    var tough = E.rollBug();
+    ok('捉虫：概率 1 时必是顽固版', tough.tough === true && tough.hp === 2 && tough.worth === 2);
+  } finally {
+    BAL.bug.toughChance = 0.15;
+    Math.random = realRnd;
+  }
+
+  /* 旧存档只有 bugFixed，按 1 份折算 */
+  ok('捉虫：老存档 bugFixed 折算成份量', E.bugUnits({ bugFixed: 3 }) === 3 &&
+    E.bugUnits({ bugFixed: 3, bugUnits: 0 }) === 0);
+
   /* 非开发期点不了 */
   var s2 = E.newGame();
   ok('捉虫：企划期点不了', E.squashBug(s2) === 0 && (s2.project === null || !s2.project));

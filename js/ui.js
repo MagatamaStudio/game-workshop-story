@@ -1341,11 +1341,23 @@ UI.render = function () {
     var idx = -1;
     for (var i = 0; i < b.list.length; i++) if (b.list[i].uid === uid) { idx = i; break; }
     if (idx < 0) return;
+    var it = b.list[idx];
+
+    /* 顽固 bug 要连点两下：第一下只是裂开 */
+    if (it.hp > 1) {
+      it.hp--;
+      el.classList.add('hit');
+      el.textContent = '🐞';
+      GD.SFX.click();
+      UI.toast(GD.I18N.T('ui.0725'));
+      return;
+    }
+
     b.list.splice(idx, 1);
     el.classList.add('squash');
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
 
-    var n = E.squashBug(s);
+    var n = E.squashBug(s, it.worth);
     if (n) {
       GD.SFX.coin();
       UI.toast(GD.I18N.T('ui.0722') + E.bugBonusPct(s.project).toFixed(1) + '%');
@@ -1374,15 +1386,17 @@ UI.render = function () {
     if (pr > 0.03 && pr < 0.97 && b.list.length < (c.maxAlive || 3) && now >= b.next) {
       b.next = now + c.everyMin + Math.random() * Math.max(0, (c.everyMax || c.everyMin) - c.everyMin);
       b.uid++;
+      var roll = E.rollBug();
       var node = document.createElement('button');
-      node.className = 'bug';
+      node.className = 'bug' + (roll.tough ? ' tough' : '');
       node.setAttribute('data-bug', String(b.uid));
-      node.setAttribute('title', GD.I18N.T('ui.0723'));
-      node.textContent = '🐛';
+      node.setAttribute('title', GD.I18N.T(roll.tough ? 'ui.0725' : 'ui.0723'));
+      node.textContent = roll.tough ? '🐞' : '🐛';
       node.style.left = (4 + Math.random() * 84).toFixed(1) + '%';
       node.style.top = (10 + Math.random() * 72).toFixed(1) + '%';
       layer.appendChild(node);
-      b.list.push({ uid: b.uid, el: node, die: now + (c.life || 5) });
+      b.list.push({ uid: b.uid, el: node, hp: roll.hp, worth: roll.worth,
+        die: now + (c.life || 5) });
     }
 
     for (var i = b.list.length - 1; i >= 0; i--) {

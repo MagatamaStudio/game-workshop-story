@@ -1901,6 +1901,7 @@
       eventsDone: 0,
       microDone: 0,
       bugFixed: 0,
+      bugUnits: 0,
       bugEscaped: 0,
       quality: 0,
       cost: lic,
@@ -2008,13 +2009,30 @@
     return Math.round((c.maxBonus || 0) / c.qualityPerBug);
   };
 
-  /* 点掉一只：返回累计修好的只数（修满后返回 0，表示没涨） */
-  E.squashBug = function (s) {
+  /* 点掉一只：units 是这只的份量（顽固 bug 值 2 份）。返回累计份量，0 表示已修满 */
+  E.squashBug = function (s, units) {
     if (s.phase !== 'developing' || !s.project) return 0;
-    var fixed = s.project.bugFixed || 0;
-    if (fixed >= E.bugCap()) return 0;
-    s.project.bugFixed = fixed + 1;
-    return s.project.bugFixed;
+    units = Math.max(1, Math.floor(units || 1));
+    var cap = E.bugCap();
+    var used = E.bugUnits(s.project);
+    if (used >= cap) return 0;
+    s.project.bugFixed = (s.project.bugFixed || 0) + 1;
+    s.project.bugUnits = used + Math.min(units, cap - used);
+    return s.project.bugUnits;
+  };
+
+  /* 已拿到的奖励份量：老存档只有 bugFixed，按 1 份 = 1 只折算 */
+  E.bugUnits = function (p) {
+    if (!p) return 0;
+    return p.bugUnits == null ? (p.bugFixed || 0) : p.bugUnits;
+  };
+
+  /* 这一只会不会冒出顽固版：hp 要点几下，worth 是奖励份量 */
+  E.rollBug = function () {
+    var c = E.bugConf();
+    var chance = c.toughChance == null ? 0 : c.toughChance;
+    var tough = Math.random() < chance;
+    return { tough: tough, hp: tough ? 2 : 1, worth: tough ? 2 : 1 };
   };
 
   /* 溜走一只：只记数，不扣东西 */
@@ -2028,7 +2046,7 @@
   E.bugQualityMul = function (p) {
     var c = E.bugConf();
     if (!c.qualityPerBug || !p) return 1;
-    var n = p.bugFixed || 0;
+    var n = E.bugUnits(p);
     return 1 + Math.min(c.maxBonus || 0, n * c.qualityPerBug) / 100;
   };
 

@@ -1189,9 +1189,12 @@ await sleep(150);
     const before = st.project.bugFixed || 0;
     const b = document.querySelector('#bug-layer .bug');
     if (!b) return { miss: 1 };
-    b.click();
+    /* 顽固 bug 要连点两下，点到自己消失为止 */
+    let clicks = 0;
+    while (document.contains(b) && clicks < 4) { b.click(); clicks++; }
     return {
       before: before,
+      clicks: clicks,
       fixed: st.project.bugFixed || 0,
       pct: GD.Engine.bugBonusPct(st.project),
       left: document.querySelectorAll('#bug-layer .bug').length,

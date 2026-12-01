@@ -1282,7 +1282,8 @@ GD.DECLARATIONS_RETRY = [
       life: 5.5,           // 停留多久，不点就溜走
       maxAlive: 3,         // 同时最多几只
       qualityPerBug: 0.4,  // 每只 +0.4% 品质
-      maxBonus: 6          // 一部作品最多 +6%
+      maxBonus: 6,         // 一部作品最多 +6%
+      toughChance: 0.15    // 顽固 bug 的比例（要连点两下，但值两倍）
     },
 
     /* 压货等档期：每多等一天，仓储与资金占用成本 */
