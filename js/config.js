@@ -1302,6 +1302,10 @@ GD.DECLARATIONS_RETRY = [
      * 目标是「中盘 34–37 分、40 分只是偶尔的传奇一作」。 */
     reviewExp: 0.30,
     reviewCoef: 0.68,
+    /* 品质上限跟着年份放大：平台上限 30 年会涨到 ~2.9 倍，品质如果永远夹在
+     * 100，后期 q/cap 只剩 0.5，作品反而比中盘难拿高分。 */
+    qualityCapGrowth: 0.02,   // 每年 +2% 上限（2002 年 ≈ 160）
+    qualityCapMax: 220,
     reviewRepCoef: 0.8,       // 声望对评审分的贡献系数（原来写死 0.8）
     salesWeeks: 20,
     salesWeekSeconds: 1.5,

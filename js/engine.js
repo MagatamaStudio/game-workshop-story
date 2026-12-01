@@ -2035,6 +2035,15 @@
   /* 已拿到的品质加成百分比，给 UI 显示 */
   E.bugBonusPct = function (p) { return (E.bugQualityMul(p) - 1) * 100; };
 
+  /* 品质上限跟着年代放大（见 BAL.qualityCapGrowth） */
+  E.qualityCap = function (s) {
+    var grow = (BAL && BAL.qualityCapGrowth) || 0;
+    var max = (BAL && BAL.qualityCapMax) || 100;
+    var yr = E.year(s);
+    var cap = 100 * (1 + Math.max(0, yr - BAL.startYear) * grow);
+    return Math.min(max, cap);
+  };
+
   /* ---------------- 开发完成 → 评审 ---------------- */
 
   /* 品质 → 单个评审的基线分（0–10）。评审和企划预告共用这一条曲线，
@@ -2055,7 +2064,7 @@
     /* 捉虫小游戏：点掉的 bug 换成品质 */
     q *= E.bugQualityMul(s.project);
     q += Math.random() * 6 - 3;
-    return Math.max(5, Math.min(100, q));
+    return Math.max(5, Math.min(E.qualityCap(s), q));
   }
 
   function computeReview(s) {
