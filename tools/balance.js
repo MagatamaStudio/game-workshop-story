@@ -218,7 +218,9 @@ function playOnce(seed, strat) {
         year: E.year(s), plat: s.plan.platform,
         cap: E.platformById(s.plan.platform, s).cap,
         q: Math.round(lr.quality || 0), total: lr.total || 0,
-        rev: Math.round(lr.revenue || 0), cost: Math.round(lr.cost || 0)
+        rev: Math.round(lr.revenue || 0), cost: Math.round(lr.cost || 0),
+        debut: !!(s.project && s.project.debut),
+        lv: s.__lv, gOpen: s.__gOpen
       });
       E.nextRound(s);
       continue;
@@ -227,6 +229,9 @@ function playOnce(seed, strat) {
     if (s.phase === 'planning') {
       if (marks[E.year(s)] == null) marks[E.year(s)] = s.money;
       manage(s);
+      /* 记下立项时的解锁状态，供汇总断言 */
+      s.__lv = E.unlockLevel(s);
+      s.__gOpen = E.availableGenres(s).length;
       s.plan = pickPlan(s, strat);
       if (!E.startProject(s, s.plan)) {
         if (E.rescue(s)) { bankrupt++; }
@@ -394,6 +399,68 @@ eras.forEach(function (e) {
   });
   console.log(e[0] + '-' + e[1] + '  平均现金 $' + (med(vals) / 1e6).toFixed(2) + 'M');
 });
+
+/* ---------- 评分分布与机制断言 ---------- */
+var traces = [];
+rows.forEach(function (r) { traces = traces.concat(r.trace || []); });
+
+var ERA_DEFS = [
+  [1972, 1974, '1972-74 首作期'], [1975, 1980, '1975-80'],
+  [1981, 1990, '1981-90'], [1991, 1995, '1991-95'], [1996, 2002, '1996-2002']
+];
+console.log('\n=== 评分分布 ===');
+var fortyAll = 0;
+ERA_DEFS.forEach(function (e) {
+  var v = traces.filter(function (t) { return t.year >= e[0] && t.year <= e[1]; });
+  if (!v.length) return;
+  var forty = v.filter(function (t) { return t.total >= 40; }).length;
+  fortyAll += forty;
+  console.log('  ' + e[2].padEnd(16) + 'n=' + String(v.length).padEnd(5) +
+    '中位 ' + String(med(v.map(function (t) { return t.total; }))).padEnd(4) +
+    '满分 40 ' + forty + '/' + v.length +
+    ' (' + Math.round(forty / v.length * 100) + '%)');
+});
+var fortyRate = traces.length ? fortyAll / traces.length : 0;
+console.log('  整体满分率 ' + (fortyRate * 100).toFixed(1) + '%');
+
+console.log('\n=== 机制断言 ===');
+var problems = [];
+function assert(name, cond, detail) {
+  console.log('  ' + (cond ? '✓' : '✗') + ' ' + name + (detail ? '  → ' + detail : ''));
+  if (!cond) problems.push(name);
+}
+
+assert('没有 seed 卡住', rows.every(function (r) { return !r.stuck; }),
+  rows.filter(function (r) { return r.stuck; }).map(function (r) { return r.seed + ':' + r.stuck; }).join(',') || '全部走完');
+
+/* 出道作：每局第一部带 debut 标记，之后都不带 */
+var debutOk = rows.every(function (r) {
+  var mine = (r.trace || []).filter(function (t) { return t.debut; });
+  return mine.length === 1 && (r.trace || [])[0].debut === true;
+});
+assert('出道作加成只给第一部', debutOk,
+  rows.map(function (r) { return r.seed + ':' + (r.trace || []).filter(function (t) { return t.debut; }).length; }).join(' '));
+
+/* 开局内容解锁：第 1 部只有 1 类型，第 2 部全类型，第 3 部起规模全开 */
+var unlockOk = rows.every(function (r) {
+  var t = r.trace || [];
+  if (t.length < 3) return true;
+  return t[0].lv === 0 && t[0].gOpen === 1 &&
+    t[1].lv === 1 && t[1].gOpen === GD.GENRES.length &&
+    t[2].lv >= 2;
+});
+assert('解锁按 1/2/3 部推进', unlockOk);
+
+assert('满分 40 是少数（≤10%）', fortyRate <= 0.10, (fortyRate * 100).toFixed(1) + '%');
+assert('绝大多数局能走到结局', rows.filter(function (r) { return r.ended === 'ending'; }).length >= rows.length * 0.9,
+  rows.filter(function (r) { return r.ended === 'ending'; }).length + '/' + rows.length);
+
+if (problems.length) {
+  console.log('\n⚠ ' + problems.length + ' 项不达标：' + problems.join(' / '));
+  process.exitCode = 1;
+} else {
+  console.log('\n✓ 全部达标');
+}
 
 var use = {};
 rows.forEach(function (r) { for (var k in r.platformUse) use[k] = (use[k] || 0) + r.platformUse[k]; });

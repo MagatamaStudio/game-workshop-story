@@ -3027,6 +3027,19 @@ function playOne(s, plan, choice) {
   ok('评分：中盘拿满分是小概率事件', forty / runs <= 0.15,
     forty + '/' + runs + ' = ' + Math.round(forty / runs * 100) + '%');
 
+  /* 品质上限：早期贴死 100，随年份放大，封顶 qualityCapMax */
+  var capEarly = E.newGame();
+  ok('品质上限：1972 年是 100', near(E.qualityCap(capEarly), 100, 0.01),
+    E.qualityCap(capEarly).toFixed(1));
+  var capLate = E.newGame();
+  capLate.day = (2002 - BAL.startYear) * BAL.daysPerYear;
+  ok('品质上限：2002 年明显高于 100', E.qualityCap(capLate) > 140,
+    E.qualityCap(capLate).toFixed(1));
+  var capMax = E.newGame();
+  capMax.day = (2200 - BAL.startYear) * BAL.daysPerYear;
+  ok('品质上限：远期封顶', near(E.qualityCap(capMax), BAL.qualityCapMax, 0.01),
+    E.qualityCap(capMax).toFixed(1));
+
   /* 出道作：第一部标记 + 销量 ×2 */
   var d1 = E.newGame();
   E.startProject(d1, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });

@@ -113,9 +113,9 @@
 
 ```bash
 node tools/serve.js        # 本地服务（127.0.0.1:8765）
-node tools/test.js         # 721 项引擎逻辑测试（纯 Node，不需要浏览器）
-node tools/e2e.js <url>    # 227 项浏览器端测试（需要本机 Edge）
-node tools/balance.js 4    # 30 年主线数值模拟（可加 detail / compare）
+node tools/test.js         # 726 项引擎逻辑测试（纯 Node，不需要浏览器）
+node tools/e2e.js <url>    # 229 项浏览器端测试（需要本机 Edge）
+node tools/balance.js 4    # 30 年主线数值模拟，末尾带评分分布与机制断言（可加 detail / compare）
 node tools/shots.js <url>  # 生成截图
 ```
 
