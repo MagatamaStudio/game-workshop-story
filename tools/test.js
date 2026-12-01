@@ -2893,6 +2893,34 @@ function playOne(s, plan, choice) {
   ok('T 能取到译文', I.T('marketing.streamer.name').length > 0, I.T('marketing.streamer.name'));
   ok('T 未知 key 原样返回', I.T('no.such.key') === 'no.such.key');
 
+  /* 新增文案必须四语言齐全，且英/俄里不能漏中文 */
+  var NEW_KEYS = ['ui.0710', 'ui.0711', 'ui.0720', 'ui.0721', 'ui.0722', 'ui.0723',
+    'ui.0724', 'ui.0730', 'ui.0731', 'ui.0732'];
+  ok('新文案四语言齐全',
+    NEW_KEYS.every(function (k) {
+      return ['zh', 'en', 'ja', 'ru'].every(function (l) {
+        return GD.I18N[l] && typeof GD.I18N[l][k] === 'string';
+      });
+    }), NEW_KEYS.length + ' 条');
+
+  var CJK = /[\u4e00-\u9fff]/;
+  function leaks(lang) {
+    return Object.keys(GD.I18N[lang]).filter(function (k) {
+      return CJK.test(GD.I18N[lang][k]);
+    });
+  }
+  ok('英文包里没有漏翻的中文', leaks('en').length === 0, leaks('en').slice(0, 5).join(','));
+  ok('俄文包里没有漏翻的中文', leaks('ru').length === 0, leaks('ru').slice(0, 5).join(','));
+
+  /* 解锁提示是「前缀 + 数字 + 后缀」，拼接后必须读得通 */
+  var hintZh = GD.I18N.zh['ui.0710'] + 1 + GD.I18N.zh['ui.0711'] + GD.I18N.zh['ui.0730'];
+  ok('中文解锁提示通顺', hintZh === '再做 1 部作品即可解锁：类型', hintZh);
+  /* 日文有汉字，只检查英俄 */
+  ['en', 'ru'].forEach(function (l) {
+    var s = GD.I18N[l]['ui.0710'] + 1 + GD.I18N[l]['ui.0711'] + GD.I18N[l]['ui.0730'];
+    ok('解锁提示 ' + l + ' 不含中文且带数字', !CJK.test(s) && /\d/.test(s), s);
+  });
+
   /* 变量替换：临时塞一个带占位符的 key */
   GD.I18N.zh.__probe = '要 {n} 部';
   I.setLocale('zh');
