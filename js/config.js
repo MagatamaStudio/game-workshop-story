@@ -1238,6 +1238,9 @@ GD.DECLARATIONS_RETRY = [
     sequelSales: 1.25,      // 销量 ×1.25
     sequelSpeed: 0.88,      // 开发耗时 ×0.88
     sequelAffinity: 0.85,   // 相性 ×0.85
+    /* 出道作：第一部作品的销量加成。新手期平台装机小、销量本来就低，
+     * 给一点「押上全部家底的第一炮打响了」的回报感。 */
+    debutSales: 2.0,
 
     /* 开发成本 = 平台授权 + 每日工资 × 开发天数
      * 天数往前走，钱就在烧。这是「赶工 / 打磨」有意义的前提。 */
@@ -1294,10 +1297,16 @@ GD.DECLARATIONS_RETRY = [
 
     reviewPerCritic: 1.1,
     reviewTail: 1.4,
+    /* 品质 → 单个评审基线分（0–10）：10 * (q/cap)^reviewExp * reviewCoef
+     * 指数越平，品质再高也难拉满；0.30 / 0.68 是拿真实存档分布拟合出来的，
+     * 目标是「中盘 34–37 分、40 分只是偶尔的传奇一作」。 */
+    reviewExp: 0.30,
+    reviewCoef: 0.68,
+    reviewRepCoef: 0.8,       // 声望对评审分的贡献系数（原来写死 0.8）
     salesWeeks: 20,
     salesWeekSeconds: 1.5,
     marketMulCap: 1.35,        // 宣发叠加后的销量倍率上限，防止买满就无敌
-    salesBase: 12000,
+    salesBase: 16000,
     adCost: 50000,
     adBoost: 1.4,
     fanPerCopy: 1 / 500,

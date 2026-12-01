@@ -2980,6 +2980,83 @@ function playOne(s, plan, choice) {
   I.setLocale('zh');
 })();
 
+/* ---------- 评分曲线与出道作 ---------- */
+(function () {
+  require('../js/engine.js');
+  var E = GD.Engine, BAL = GD.BAL;
+
+  /* 基线分：品质/上限越高分越高，但 10 分很难拿到 */
+  var b06 = E.reviewBase(0.6, 1), b10 = E.reviewBase(1.0, 1), b15 = E.reviewBase(1.5, 1);
+  ok('评分：基线分随品质单调上升', b06 < b10 && b10 < b15,
+    [b06, b10, b15].map(function (x) { return x.toFixed(2); }).join(' < '));
+  ok('评分：品质刚好压线时基线分明显不到满分', near(b10, 10 * BAL.reviewCoef, 1e-9),
+    b10.toFixed(2));
+  ok('评分：品质翻倍也只有 ~8 分', b15 < 9, b15.toFixed(2));
+
+  /* 预告与真打分共用一条曲线：预告区间要能盖住实际中位 */
+  var s = E.newGame();
+  var pv = E.preview(s, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+  ok('评分：预告区间合理', pv.scoreLow >= 1 && pv.scoreLow < pv.scoreHigh && pv.scoreHigh <= 40,
+    pv.scoreLow + '–' + pv.scoreHigh);
+
+  /* 中盘品质下不该人人都满分：跑 200 次评审，40 分应当是少数 */
+  var realRandom = Math.random;
+  var forty = 0, runs = 200;
+  Math.random = (function () {
+    var a = 7;
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  })();
+  try {
+    for (var i = 0; i < runs; i++) {
+      var st = E.newGame();
+      st.history = [{}, {}];          /* 让解锁等级够用 */
+      E.startProject(st, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+      st.project.quality = 78;        /* 1980 年代中盘典型品质 */
+      st.rep = 100;
+      E.finishDev(st);
+      if (st.review.total >= 40) forty++;
+    }
+  } finally {
+    Math.random = realRandom;
+  }
+  ok('评分：中盘拿满分是小概率事件', forty / runs <= 0.15,
+    forty + '/' + runs + ' = ' + Math.round(forty / runs * 100) + '%');
+
+  /* 出道作：第一部标记 + 销量 ×2 */
+  var d1 = E.newGame();
+  E.startProject(d1, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+  ok('出道作：第一部会被标记', d1.project.debut === true);
+
+  var d2 = E.newGame();
+  d2.history = [{ genre: 'rpg', theme: 'fantasy' }];
+  E.startProject(d2, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+  ok('出道作：第二部不是出道作', d2.project.debut === false);
+
+  /* 同样的品质与分数，出道作销量应该正好是 BAL.debutSales 倍 */
+  function salesWith(debut) {
+    var st = E.newGame();
+    st.history = debut ? [] : [{}];
+    E.startProject(st, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+    st.project.debut = debut;
+    st.project.quality = 60;
+    st.review = { scores: [8, 8, 8, 8], total: 32, revealed: 4, totalShown: true };
+    st.release = { mult: 1, collision: null };
+    var real = Math.random;
+    Math.random = function () { return 0.5; };
+    try { E.startSales(st); } finally { Math.random = real; }
+    return st.sales.total;
+  }
+  var copiesDebut = salesWith(true), copiesNormal = salesWith(false);
+  ok('出道作：销量是普通作品的 debutSales 倍',
+    near(copiesDebut / copiesNormal, BAL.debutSales, 0.01),
+    copiesDebut + ' vs ' + copiesNormal + ' = ' + (copiesDebut / copiesNormal).toFixed(2));
+})();
+
 /* ---------- 捉虫小游戏 ---------- */
 (function () {
   require('../js/engine.js');

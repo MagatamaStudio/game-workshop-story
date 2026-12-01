@@ -340,8 +340,8 @@
         E.teamSalary(s) * days * E.prodMultFor(s, p) * sc.cost) * (coop ? (1 - coop.fund) : 1)),
       platform: p.id,
       license: p.license,
-      scoreLow: Math.max(1, Math.min(40, Math.round(40 * Math.pow(Math.max(0.01, q / cap), 0.45) * 0.85 * 0.92))),
-      scoreHigh: Math.max(1, Math.min(40, Math.round(40 * Math.pow(Math.max(0.01, q / cap), 0.45) * 0.85 * 1.10) + 3))
+      scoreLow: Math.max(1, Math.min(40, Math.round(4 * E.reviewBase(q, cap) * 0.92))),
+      scoreHigh: Math.max(1, Math.min(40, Math.round(4 * E.reviewBase(q, cap) * 1.10) + 3))
     };
   };
 
@@ -1904,6 +1904,8 @@
       sequel: sq,
       coop: coop,
       scale: sc,
+      /* 出道作：立项时没有历史作品，就是第一部 */
+      debut: !s.history.length,
       log: [],
       logAt: 0
     };
@@ -2032,6 +2034,13 @@
 
   /* ---------------- 开发完成 → 评审 ---------------- */
 
+  /* 品质 → 单个评审的基线分（0–10）。评审和企划预告共用这一条曲线，
+   * 免得预告说 32 分、真打分给 38 分。 */
+  E.reviewBase = function (q, cap) {
+    var x = Math.max(0.01, q / (cap || 1));
+    return 10 * Math.pow(x, BAL.reviewExp) * BAL.reviewCoef;
+  };
+
   function rollQuality(s) {
     var avgMode = s.project.elapsed > 0 ? s.project.modeQSum / s.project.elapsed : 0;
     var q = E.baseQuality(s, s.plan.genre, s.plan.theme, s.plan.leader, E.planAffMul(s));
@@ -2053,7 +2062,8 @@
     for (var i = 0; i < GD.CRITICS.length; i++) {
       var c = GD.CRITICS[i];
       /* 次线性：品质超出 cap 越多，边际收益越小，避免「品质一高必打满分」 */
-      var v = 10 * Math.pow(Math.max(0.01, q / cap), 0.45) * 0.85 + E.bonusAdd(s, 'review') + (s.rep || 0) / 100 * 0.8;
+      var v = E.reviewBase(q, cap) + E.bonusAdd(s, 'review') +
+        (s.rep || 0) / 100 * BAL.reviewRepCoef;
       if (!E.ruleFlag(s, 'noBias') && c.fav === s.plan.genre) v += c.bias;
       if (!E.ruleFlag(s, 'noBias') && c.hate === s.plan.genre) v -= 1.0;
       v += (Math.random() * 2 - 1) * E.ruleMul(s, 'reviewNoise');
@@ -2192,9 +2202,10 @@
     var scoreF = Math.pow(total / 40, 2.5) * 2.2;
     var salesMult = 1 + (((s.project && s.project.salesPct) || 0) / 100);
     var sequelMult = (s.project && s.project.sequel) ? BAL.sequelSales : 1;
+    var debutMult = (s.project && s.project.debut) ? (BAL.debutSales || 1) : 1;
     var trendMult = s.plan ? E.trendSalesMul(E.year(s), s.plan.genre, s.plan.theme) *
       E.nostalgiaSalesMul(E.year(s), s.plan.genre) : 1;
-    var mid = BAL.salesBase * E.effInstall(s, E.platform(s)) * fanF * scoreF * mult * salesMult * sequelMult * trendMult *
+    var mid = BAL.salesBase * E.effInstall(s, E.platform(s)) * fanF * scoreF * mult * salesMult * sequelMult * debutMult * trendMult *
       E.bonusMul(s, 'sales') * E.traitFansMul(s) * E.ruleSalesMul(s);
     return { low: Math.round(mid * 0.85), mid: Math.round(mid), high: Math.round(mid * 1.15) };
   };
@@ -2216,7 +2227,9 @@
     /* 联合开发：借用对方的渠道，销量上一个台阶 */
     var coopSales = (s.project && s.project.coop) ? s.project.coop.salesMul : 1;
     var scaleSales = (s.project && s.project.scale) ? s.project.scale.sales : 1;
-    var copies = Math.round(BAL.salesBase * E.effInstall(s, E.platform(s)) * fanF * scoreF * rnd * windowMult * salesMult * clashMult * sequelMult * trendMult * nostMult * coopSales * scaleSales * E.bonusMul(s, 'sales') * E.ruleSalesMul(s));
+    /* 出道作：第一部作品的销量加成 */
+    var debutMult = (s.project && s.project.debut) ? (BAL.debutSales || 1) : 1;
+    var copies = Math.round(BAL.salesBase * E.effInstall(s, E.platform(s)) * fanF * scoreF * rnd * windowMult * salesMult * clashMult * sequelMult * debutMult * trendMult * nostMult * coopSales * scaleSales * E.bonusMul(s, 'sales') * E.ruleSalesMul(s));
 
     s.sales = {
       total: Math.max(300, copies),
