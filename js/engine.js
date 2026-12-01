@@ -1916,7 +1916,11 @@
     if (o.progress) {
       s.project.progress = Math.max(0.02, Math.min(0.99, s.project.progress + o.progress / 100));
     }
-    if (o.result) s.project.log.push('· ' + o.result);
+    if (o.result) {
+      s.project.log.push('· ' + o.result);
+      if (!Array.isArray(s.project.logKeys)) s.project.logKeys = [];
+      s.project.logKeys.push('micro.' + s.project.microId + '.opt.' + index + '.result');
+    }
     s.micro = null;
     return true;
   };
@@ -2012,12 +2016,14 @@
       day: s.day,
       date: E.dateString(s.day),
       now: {
-        mult: nowW ? nowW.mult : 1,
+        id: nowW ? nowW.id : null,
+      mult: nowW ? nowW.mult : 1,
         name: nowW ? nowW.name : '普通档期',
         inWindow: !!nowW
       },
       hold: {
-        mult: nx.win.mult,
+        id: nx.win.id,
+      mult: nx.win.mult,
         name: nx.win.name,
         days: nx.days,
         cost: Math.round(nx.days * BAL.storagePerDay)
@@ -2060,9 +2066,9 @@
       if (s.money < opts.hold.cost) return false;
       s.money -= opts.hold.cost;
       s.day += opts.hold.days;
-      s.release = { mult: opts.hold.mult, name: opts.hold.name, days: opts.hold.days, cost: opts.hold.cost };
+      s.release = { id: opts.hold.id || null, mult: opts.hold.mult, name: opts.hold.name, days: opts.hold.days, cost: opts.hold.cost };
     } else {
-      s.release = { mult: opts.now.mult, name: opts.now.name, days: 0, cost: 0 };
+      s.release = { id: opts.now.id || null, mult: opts.now.mult, name: opts.now.name, days: 0, cost: 0 };
     }
     var col = E.collisionAt(s, s.day);
     s.release.collision = col.rival ? col : null;
@@ -2281,7 +2287,10 @@
       while (s.project.logAt < LOG_AT.length && s.project.progress >= LOG_AT[s.project.logAt]) {
         var at = s.project.progress;
         var pool = at < 0.3 ? GD.DEV_LOG.proto : at < 0.7 ? GD.DEV_LOG.build : GD.DEV_LOG.polish;
-        s.project.log.push(pool[Math.floor(Math.random() * pool.length)]);
+        var li = Math.floor(Math.random() * pool.length);
+      s.project.log.push(pool[li]);
+      if (!Array.isArray(s.project.logKeys)) s.project.logKeys = [];
+      s.project.logKeys.push('devlog.' + (at < 0.3 ? 'proto' : at < 0.7 ? 'build' : 'polish') + '.' + li);
         s.project.logAt++;
       }
 
@@ -2346,6 +2355,8 @@
       if (s.sales.index >= BAL.salesWeeks) {
         s.lastResult = {
           name: E.gameName(s),
+          /* nameCustom=true 表示玩家自己起的名字，任何语言下都不翻译 */
+          nameCustom: !!(s.plan && s.plan.name && String(s.plan.name).trim()),
           genre: s.plan.genre,
           theme: s.plan.theme,
           platform: s.plan.platform,
@@ -2357,7 +2368,10 @@
           cost: s.project.cost,
           profit: s.sales.revenue - s.project.cost,
           date: E.dateString(s.day),
+          /* day / windowId 是给「切换语言后重新渲染」用的，旧存档没有就回退到已存文字 */
+          day: s.day,
           window: s.release ? s.release.name : '普通档期',
+          windowId: s.release ? (s.release.id || null) : null,
           windowMult: s.release ? s.release.mult : 1,
           seriesKey: s.project.sequel ? s.project.sequel.seriesKey : null,
           seriesTitle: s.project.sequel ? s.project.sequel.seriesTitle : null,
@@ -2422,6 +2436,72 @@
   /* ---------------- 收尾 ---------------- */
 
   /* 作品名：玩家填了就用玩家的，没填就用「类型·题材」自动名 */
+  /* ---------------- 历史记录的显示文本 ----------------
+   * 存档里存的是 id / 数值，这里现算成当前语言的文字。
+   * 旧存档缺字段时回退到当时存下的字符串，不会变空。
+   */
+  E.histName = function (h) {
+    if (!h) return '';
+    /* 玩家自己起的名字不翻译 */
+    if (h.nameCustom) return h.name || '';
+    var g = E.genre(h.genre), t = E.theme(h.theme);
+    if (h.seriesTitle && h.seq > 1) return (h.seriesTitle + ' ' + h.seq).slice(0, 18);
+    if (g && t) return g.name + '·' + t.name;
+    return h.name || '';
+  };
+
+  E.histPlatform = function (h, s) {
+    if (!h) return '';
+    if (h.platform) {
+      var p = E.platformById(h.platform, s);
+      if (p && p.id === h.platform) return E.platformLabel(p);
+    }
+    return h.platformLabel || '';
+  };
+
+  E.histDate = function (h) {
+    if (!h) return '';
+    if (h.day != null) return E.dateString(h.day);
+    return h.date || '';
+  };
+
+  E.histWindow = function (h) {
+    if (!h || !h.windowId) return null;   /* null = 普通档期 */
+    var list = GD.WINDOWS || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === h.windowId) return list[i].name;
+    return h.window || null;
+  };
+
+  /* 奖项名：优先按 id 现查，旧存档用存下的名字 */
+  E.histAwards = function (h) {
+    if (!h) return [];
+    if (Array.isArray(h.awardIds) && h.awardIds.length) {
+      var out = [];
+      for (var i = 0; i < h.awardIds.length; i++) {
+        var id = h.awardIds[i], name = null;
+        for (var k = 0; k < (GD.AWARD_CATS || []).length; k++) {
+          if (GD.AWARD_CATS[k].id === id) { name = GD.AWARD_CATS[k].name; break; }
+        }
+        if (name) out.push(name);
+        else if (h.awards && h.awards[i]) out.push(h.awards[i]);
+      }
+      if (out.length) return out;
+    }
+    return Array.isArray(h.awards) ? h.awards : [];
+  };
+
+  /* 开发日志：优先按 key 取当前语言，旧存档直接用存下的文字 */
+  E.logLine = function (s, i) {
+    if (!s || !s.project) return '';
+    var keys = s.project.logKeys, linesArr = s.project.log || [];
+    var key = keys && keys[i];
+    if (key && GD.I18N && GD.I18N.T) {
+      var v = GD.I18N.T(key);
+      if (v !== key) return v;
+    }
+    return linesArr[i] || '';
+  };
+
   E.gameName = function (s) {
     var custom = (s.plan && s.plan.name) ? String(s.plan.name).trim() : '';
     if (custom) return custom.slice(0, 18);
@@ -2773,6 +2853,8 @@
           if (hist) {
             if (!Array.isArray(hist.awards)) hist.awards = [];
             hist.awards.push(cat.name);
+            if (!Array.isArray(hist.awardIds)) hist.awardIds = [];
+            hist.awardIds.push(cat.id);
           }
         }
 

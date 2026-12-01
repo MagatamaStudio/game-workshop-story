@@ -2905,5 +2905,80 @@ function playOne(s, plan, choice) {
   ok('英文包每一条都能落到字段', usable === total, usable + '/' + total);
 })();
 
+/* ---------- 历史记录追溯（切换语言后重算） ---------- */
+(function () {
+  require('../js/engine.js');
+  var I = GD.I18N, E = GD.Engine;
+  if (!I) return;
+  I.init();
+
+  var BAL = GD.BAL;
+  var sample = {
+    name: '动作·赛博', nameCustom: false, genre: 'action', theme: 'cyber', platform: 'l3',
+    platformLabel: '占位', day: (1985 - BAL.startYear) * BAL.daysPerYear + 150,
+    date: '占位', window: '占位', windowId: 'summer',
+    awards: ['占位'], awardIds: ['goty', 'art'], seq: 1
+  };
+  var custom = {
+    name: '我的游戏', nameCustom: true, genre: 'rpg', theme: 'fantasy', platform: 'l3',
+    platformLabel: '占位', day: 0, date: '占位', window: '占位', windowId: null,
+    awards: [], awardIds: [], seq: 1
+  };
+
+  I.setLocale('zh');
+  var zhName = E.histName(sample);
+  var zhPlat = E.histPlatform(sample, {});
+
+  I.setLocale('en');
+  ok('历史：作品名按 id 重算', E.histName(sample) === 'Action·Cyberpunk', E.histName(sample));
+  ok('历史：作品名与中文不同', E.histName(sample) !== zhName);
+  ok('历史：档期名翻译', E.histWindow(sample) === 'Summer', E.histWindow(sample));
+  ok('历史：奖项按 id 重算',
+    E.histAwards(sample).join(',') === 'Game of the Year,Best Visuals',
+    E.histAwards(sample).join(','));
+  ok('历史：日期按 day 重算', E.histDate(sample) === 'Jun 1, 1985', E.histDate(sample));
+  ok('历史：平台名按 id 重算', E.histPlatform(sample, {}) !== zhPlat, E.histPlatform(sample, {}));
+
+  I.setLocale('ja');
+  ok('历史：日文作品名', E.histName(sample) === 'アクション·サイバー', E.histName(sample));
+  ok('历史：日文档期名', E.histWindow(sample) === '夏休み商戦', E.histWindow(sample));
+
+  I.setLocale('ru');
+  ok('历史：俄文作品名', E.histName(sample) === 'экшен·киберпанк', E.histName(sample));
+
+  ok('历史：玩家自命名的名字不翻译',
+    (function () {
+      var all = true;
+      ['zh', 'en', 'ja', 'ru'].forEach(function (l) {
+        I.setLocale(l);
+        if (E.histName(custom) !== '我的游戏') all = false;
+      });
+      return all;
+    })());
+
+  I.setLocale('en');
+  var legacy = {
+    name: '动作·赛博', genre: 'action', theme: 'cyber',
+    platformLabel: '天任 掌上小子', date: '1985 年 6 月 1 日',
+    window: '暑期档', awards: ['年度游戏']
+  };
+  ok('旧存档：平台名回退已存文字', E.histPlatform(legacy, {}) === '天任 掌上小子');
+  ok('旧存档：日期回退已存文字', E.histDate(legacy) === '1985 年 6 月 1 日');
+  ok('旧存档：无 windowId 视为普通档期', E.histWindow(legacy) === null);
+  ok('旧存档：奖项回退已存文字', E.histAwards(legacy).join(',') === '年度游戏');
+
+  I.setLocale('zh');
+  var zhLog = I.T('devlog.proto.0');
+  I.setLocale('en');
+  var enLog = I.T('devlog.proto.0');
+  ok('开发日志随语言变', zhLog !== enLog && enLog.length > 0, enLog);
+  ok('开发日志：按 key 取当前语言',
+    E.logLine({ project: { log: ['占位'], logKeys: ['devlog.proto.0'] } }, 0) === enLog);
+  ok('开发日志：旧存档回退已存文字',
+    E.logLine({ project: { log: ['旧的文字'] } }, 0) === '旧的文字');
+
+  I.setLocale('zh');
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

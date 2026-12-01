@@ -1042,11 +1042,12 @@ UI.render = function () {
           ui.logCount = s.project.log.length;
           var logEl = byId('devlog');
           if (logEl) {
-            logEl.innerHTML = s.project.log.slice(-4).map(function (line) {
-              return '<div class="line">' + esc(line) + '</div>';
-            }).join('');
-          }
+        logEl.innerHTML = s.project.log.slice(-4).map(function (line, i) {
+          var at = s.project.log.length - Math.min(4, s.project.log.length) + i;
+          return '<div class="line">' + esc(E.logLine(s, at)) + '</div>';
+          }).join('');
         }
+          }
 
         if (s.micro) {
           if (ui.microUid !== s.micro.uid) { ui.microUid = s.micro.uid; renderMicro(); }
@@ -1608,21 +1609,21 @@ UI.render = function () {
     s.history.slice().reverse().forEach(function (h, ri) {
       var idx = s.history.length - 1 - ri;   // 真实下标（列表是倒序的）
       var cls = h.total >= 26 ? 'good' : h.total >= 20 ? '' : 'bad';
-      /* 名字存的是 h.name；自动名才回退成「类型·题材」 */
+      /* 名字/平台/日期/档期/奖项都按 id 现算，切换语言后能追溯 */
       var autoName = E.genre(h.genre).name + '·' + E.theme(h.theme).name;
-      var title = (h.name && String(h.name).trim()) || autoName;
-      var isCustom = title !== autoName;
+      var title = E.histName(h);
+      var isCustom = !h.nameCustom && title !== autoName;
       html += '<div class="arch-row">' +
         '<div class="arch-name">' + esc(title) +
         (isCustom ? '<span class="arch-genre">' + esc(autoName) + '</span>' : '') +
         (h.seq > 1 ? GD.I18N.T('ui.0296') + h.seq + GD.I18N.T('ui.0297') : '') +
-        (Array.isArray(h.awards) && h.awards.length
-          ? '<span class="arch-awards">🏆 ' + h.awards.map(function (a) { return esc(a); }).join(' · ') + '</span>'
+      (E.histAwards(h).length
+        ? '<span class="arch-awards">🏆 ' + E.histAwards(h).map(function (a) { return esc(a); }).join(' · ') + '</span>'
           : '') +
         '</div>' +
         '<div class="arch-meta">' +
-        (h.platformLabel ? esc(h.platformLabel) + ' · ' : '') +
-        esc(h.date || '') + ' · ' + esc(h.window || GD.I18N.T('ui.0298')) +
+        (E.histPlatform(h, s) ? esc(E.histPlatform(h, s)) + ' · ' : '') +
+        esc(E.histDate(h)) + ' · ' + esc(E.histWindow(h) || GD.I18N.T('ui.0298')) +
         (h.ported ? GD.I18N.T('ui.0299') + h.ported : '') +
         '</div>' +
         '<div class="arch-score ' + cls + '">' + h.total + '</div>' +
@@ -2309,7 +2310,7 @@ UI.render = function () {
     ui.mktSig = null;
     el.stage.innerHTML =
       '<div class="sales">' +
-      '<div class="sales-window">' + esc(s.release ? s.release.name : GD.I18N.T('ui.0298')) +
+      '<div class="sales-window">' + esc(s.release ? (s.release.id ? GD.I18N.T('window.' + s.release.id + '.name') : s.release.name) : GD.I18N.T('ui.0298')) +
       ' · ×' + (s.release ? s.release.mult : 1).toFixed(2) +
       (s.release && s.release.collision ? GD.I18N.T('ui.0481') + s.release.collision.mult.toFixed(2) : '') + '</div>' +
       '<div class="sales-head">' +

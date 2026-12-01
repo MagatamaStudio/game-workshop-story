@@ -47,6 +47,11 @@
   function buildIndex() {
     refs = [];
 
+    (GD.WINDOWS || []).forEach(function (w) {
+      push('window.' + w.id + '.name', w, 'name');
+      push('window.' + w.id + '.tip', w, 'tip');
+    });
+
     (GD.ROSTER || []).forEach(function (st) { push('staff.' + st.id + '.name', st, 'name'); });
 
     (GD.GENRES || []).forEach(function (g) { push('genre.' + g.id + '.name', g, 'name'); });
