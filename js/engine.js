@@ -2058,7 +2058,10 @@
     var grow = (BAL && BAL.qualityCapGrowth) || 0;
     var max = (BAL && BAL.qualityCapMax) || 100;
     var yr = E.year(s);
+    /* s.day 坏掉时 year 会是 NaN，别把 NaN 传进品质（会一路污染到评分） */
+    if (!isFinite(yr)) return 100;
     var cap = 100 * (1 + Math.max(0, yr - BAL.startYear) * grow);
+    if (!isFinite(cap)) return 100;
     return Math.min(max, cap);
   };
 

@@ -3288,5 +3288,93 @@ function playOne(s, plan, choice) {
     Object.keys(defined).length + ' 个');
 })();
 
+/* ---------- 存档兼容与长跑不变量 ---------- */
+(function () {
+  require('../js/engine.js');
+  var E = GD.Engine, BAL = GD.BAL;
+
+  function playSome(s, n) {
+    var guard = 0;
+    while ((s.history || []).length < n && guard++ < 300000) {
+      E.tick(s, 1 / 30);
+      if (s.phase === 'bankrupt') { if (!E.newCompany(s, 'makemoney')) break; continue; }
+      if (s.phase === 'event') {
+        if (!s.event) break;
+        var opts = s.event.options, done = false;
+        for (var i = 0; i < opts.length && !done; i++) done = E.chooseEvent(s, i);
+        continue;
+      }
+      if (s.phase === 'release') { E.confirmRelease(s, 'now'); continue; }
+      if (s.phase === 'done') { E.nextRound(s); continue; }
+      if (s.phase === 'planning') {
+        var g = E.availableGenres(s)[0].id;
+        var ts = E.availableThemes(s, g).filter(function (x) { return E.comboUnlocked(s, g, x.id); });
+        s.plan = { genre: g, theme: ts[0].id, leader: s.plan.leader,
+          platform: E.platform(s).id, scale: 'mid', name: '' };
+        if (!E.startProject(s, s.plan) && !E.rescue(s)) break;
+        continue;
+      }
+    }
+    return s;
+  }
+
+  /* 存档往返 */
+  var a = E.newGame();
+  E.chooseDeclaration(a, 'garage');
+  playSome(a, 2);
+  var text = E.serialize(a);
+  var b = E.deserialize(text);
+  ok('存档往返：作品数一致', b.history.length === a.history.length,
+    a.history.length + ' vs ' + b.history.length);
+  ok('存档往返：现金一致', Math.abs(b.money - a.money) < 1);
+
+  /* 老存档：把后来加的字段全删掉，读进来不能崩 */
+  var legacy = JSON.parse(text);
+  ['best', 'ng', 'found', 'comboNews', 'yearWorks'].forEach(function (k) { delete legacy[k]; });
+  if (legacy.project) {
+    delete legacy.project.bugFixed;
+    delete legacy.project.bugUnits;
+    delete legacy.project.debut;
+  }
+  var c = E.deserialize(JSON.stringify(legacy));
+  ok('老存档：缺 best 自动补上', !!c.best && typeof c.best.total === 'number');
+  ok('老存档：缺 ng 视为 0', (c.ng || 0) === 0);
+  ok('老存档：缺 found 不崩', E.comboFound(c, 'rpg', 'fantasy') === false);
+
+  var threw = null;
+  try {
+    for (var i = 0; i < 1500; i++) {
+      E.tick(c, 1 / 30);
+      if (c.phase === 'event' && c.event) E.chooseEvent(c, 0);
+      if (c.phase === 'release') E.confirmRelease(c, 'now');
+      if (c.phase === 'done') E.nextRound(c);
+      if (c.phase === 'planning') {
+        var g2 = E.availableGenres(c)[0].id;
+        var t2 = E.availableThemes(c, g2).filter(function (x) { return E.comboUnlocked(c, g2, x.id); });
+        c.plan = { genre: g2, theme: t2[0].id, leader: c.plan.leader,
+          platform: E.platform(c).id, scale: 'mid', name: '' };
+        if (!E.startProject(c, c.plan)) E.rescue(c);
+      }
+    }
+  } catch (e) { threw = String((e && e.message) || e); }
+  ok('老存档：继续跑 1500 步不抛异常', threw === null, threw);
+
+  /* 坏值抗性 */
+  var badDay = E.newGame();
+  badDay.day = NaN;
+  ok('坏 day：品质上限退回 100', E.qualityCap(badDay) === 100, String(E.qualityCap(badDay)));
+  var badProj = E.newGame();
+  badProj.project = { progress: 0.5, elapsed: 1, modeQSum: 0, baseDuration: 10 };
+  ok('坏 project：捉虫份量按 0 算', E.bugUnits(badProj.project) === 0);
+  ok('坏 project：品质倍率为 1', E.bugQualityMul(badProj.project) === 1);
+
+  /* 版本不符必须拒绝，不能静默读进来 */
+  var wrong = JSON.parse(text);
+  wrong.version = 1;
+  var rejected = false;
+  try { E.deserialize(JSON.stringify(wrong)); } catch (e) { rejected = true; }
+  ok('版本不符：拒绝载入', rejected === true);
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);
