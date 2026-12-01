@@ -1041,8 +1041,10 @@
    * 完成作品数决定解锁阶段：0=各 1 个，1=类型全开，2=题材全开，3=规模全开。
    */
   E.unlockLevel = function (s) {
-    var done = (s.history || []).length;
     var steps = (GD.UNLOCK && GD.UNLOCK.steps) || [];
+    /* NG+ 是「带着收藏重开」，开局内容不该再锁一遍 */
+    if ((s.ng || 0) > 0) return steps.length;
+    var done = (s.history || []).length;
     var lv = 0;
     for (var i = 0; i < steps.length; i++) if (done >= steps[i].at) lv = i + 1;
     return lv;
@@ -1071,6 +1073,7 @@
 
   /* 下一个解锁目标（给 UI 显示进度） */
   E.nextUnlock = function (s) {
+    if ((s.ng || 0) > 0) return null;   /* NG+ 开局就全开，没有解锁目标 */
     var done = (s.history || []).length;
     var steps = (GD.UNLOCK && GD.UNLOCK.steps) || [];
     for (var i = 0; i < steps.length; i++) {

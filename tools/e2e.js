@@ -1911,13 +1911,19 @@ await sleep(150);
       combos: GD.Engine.comboCount(st),
       year: GD.Engine.year(st),
       fans: st.fans,
-      bar: !!document.querySelector('#stage .ng-bar')
+      bar: !!document.querySelector('#stage .ng-bar'),
+      genresOpen: [...document.querySelectorAll('[data-plan^="genre:"]')].filter(c => !c.disabled).length,
+      scalesOpen: [...document.querySelectorAll('[data-plan^="scale:"]')].filter(c => !c.disabled).length,
+      hint: !!document.querySelector('#stage .unlock-hint')
     };
   })()`);
   check('NG+ 回到 1972 且轮次 +1',
     ng2.phase === 'planning' && ng2.ng === 1 && ng2.year === 1972, JSON.stringify(ng2));
   check('NG+ 保住收藏', ng2.combos === ngUI.combos, ng2.combos + ' vs ' + ngUI.combos);
   check('企划页显示 NG+ 标记', ng2.bar === true);
+  check('NG+ 开局内容全开（不锁回 1 个类型）',
+    ng2.genresOpen === 10 && ng2.scalesOpen === 3 && ng2.hint === false,
+    'g=' + ng2.genresOpen + ' s=' + ng2.scalesOpen + ' hint=' + ng2.hint);
 
   /* ---------- 11. 错误 ---------- */
   check('无运行时错误', errors.length === 0, errors.slice(0, 3).join(' | '));

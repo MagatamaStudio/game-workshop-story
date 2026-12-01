@@ -3175,6 +3175,17 @@ function playOne(s, plan, choice) {
   ok('解锁：全开后可自由选', s.plan.genre === 'rhythm' && s.plan.theme === 'cyber' &&
     s.plan.scale === 'large', s.plan.genre + '/' + s.plan.theme + '/' + s.plan.scale);
 
+  /* NG+ 是带着收藏重开，不该把开局内容再锁一遍 */
+  var ng = E.newGame();
+  ng.history = [{}, {}];               /* 先玩到全解锁 */
+  ng.ng = 1;
+  ng.history = [];                     /* NG+ 会把作品集清空 */
+  ok('解锁：NG+ 第二轮开局内容全开', E.unlockLevel(ng) === 3 &&
+    E.availableGenres(ng).length === GD.GENRES.length &&
+    E.availableThemes(ng, 'rpg').length === GD.THEMES.length &&
+    E.availableScales(ng).length === GD.SCALES.length);
+  ok('解锁：NG+ 不再显示解锁提示', E.nextUnlock(ng) === null);
+
   /* 旧存档（没有 history 字段）不能崩 */
   var legacy = E.newGame();
   delete legacy.history;
