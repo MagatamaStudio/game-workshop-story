@@ -1672,6 +1672,24 @@ await sleep(150);
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       office: r(q('.office')), stage: r(q('#stage')),
       chipWrap: getComputedStyle(q('.chips')).flexWrap,
+      /* 捉虫按钮在手机上的实际尺寸（.bug 只在开发期出现，这里临时插一个量） */
+      bugSize: (() => {
+        const probe = document.createElement('button');
+        probe.className = 'bug';
+        probe.textContent = '🐛';
+        const host = q('#bug-layer') || q('#stage') || document.body;
+        host.appendChild(probe);
+        const cs = getComputedStyle(probe);
+        const out = {
+          rect: Math.round(probe.getBoundingClientRect().width),
+          offset: probe.offsetWidth,
+          cssW: cs.width, cssMinW: cs.minWidth, fs: cs.fontSize,
+          host: host.id || host.className,
+          vw: document.documentElement.clientWidth
+        };
+        probe.remove();
+        return out;
+      })(),
       over: over.slice(0, 3)
     };
   })()`);
@@ -1680,6 +1698,7 @@ await sleep(150);
   check('手机端布局纵向排列', mobile.stage.y >= mobile.office.y + mobile.office.h - 2,
     'stage.y=' + mobile.stage.y + ' office.bottom=' + (mobile.office.y + mobile.office.h));
   check('选项会换行', mobile.chipWrap === 'wrap');
+  check('手机上捉虫按钮够大（≥38px）', mobile.bugSize.offset >= 38, JSON.stringify(mobile.bugSize));
 
   await cdp.send('Emulation.clearDeviceMetricsOverride');
 

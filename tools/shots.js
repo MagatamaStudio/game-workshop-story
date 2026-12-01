@@ -111,13 +111,19 @@ function connect(wsUrl) {
   await evalJs(`document.querySelector('[data-act="close-panel"]').click()`);
   await sleep(200);
 
-  /* 2. 开发中（档位 + 日志） */
+  /* 2. 开发中（档位 + 日志 + 捉虫小游戏） */
   await evalJs(`document.querySelector('[data-act="go"]').click()`);
   await sleep(700);
   await evalJs(`(() => { const s = GD.getState(); if (s.phase === 'developing') s.project.progress = 0.16; })()`);
   await sleep(600);
   await evalJs(`document.querySelector('[data-mode="crunch"]').click()`);
   await sleep(400);
+  /* 等第一只 bug 冒出来，截图里才看得到捉虫玩法 */
+  try {
+    await waitFor(async function () {
+      return await evalJs(`!!document.querySelector('#bug-layer .bug')`);
+    }, 9000, 'bug');
+  } catch (e) { console.log('（这次没等到 bug，继续）'); }
   await shot('m0-02-developing');
 
   /* 2.5 开发事件 */
