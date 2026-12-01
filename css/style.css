@@ -331,44 +331,59 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   color: var(--dim2);
 }
 .bug-bar b { color: var(--accent); font-weight: 650; }
+/* 虫子用 CSS 画，不依赖 emoji 字体（有些环境里 🐛 会渲染成看不见的小点）。
+ * 点按热区比虫身大一圈，方便手指点。 */
 .bug {
   position: absolute;
   pointer-events: auto;
   flex: none;
-  min-width: 30px;
-  min-height: 30px;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--line2);
+  border: 0;
   border-radius: 50%;
-  background: var(--panel);
-  font-size: 15px;
-  line-height: 1;
+  background: transparent;
   cursor: crosshair;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, .35);
   animation: bugIn .22s ease-out;
 }
-.bug:hover { border-color: var(--accent); }
-/* 顽固 bug：更大、更红，要连点两下 */
-.bug.tough {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
-  font-size: 18px;
-  border-color: var(--bad);
-  background: rgba(200, 60, 40, .12);
-  animation: bugIn .22s ease-out, bugPulse 1.1s ease-in-out .22s infinite;
+.bug::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 17px;
+  transform: translate(-50%, -50%);
+  border-radius: 50% / 55%;
+  background: radial-gradient(circle at 50% 38%, #e2603a, #b23a1d 72%);
+  border: 1.5px solid #7d2a13;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .12), 0 2px 6px rgba(0, 0, 0, .35);
 }
-.bug.tough.hit { border-color: var(--accent); background: rgba(200, 120, 40, .18); }
+/* 背中线 + 两根触角 */
+.bug::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 17px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(to bottom, transparent 47%, rgba(0, 0, 0, .4) 47%, rgba(0, 0, 0, .4) 53%, transparent 53%),
+    linear-gradient(to right, rgba(0, 0, 0, .28) 2px, transparent 2px) 6px 0 / 11px 100% repeat-x;
+  border-radius: 50% / 55%;
+  pointer-events: none;
+}
+.bug:hover::before { border-color: #4a1707; }
+/* 顽固 bug：更大、更暗，要连点两下 */
+.bug.tough { width: 40px; height: 40px; animation: bugIn .22s ease-out, bugPulse 1.1s ease-in-out .22s infinite; }
+.bug.tough::before, .bug.tough::after { width: 30px; height: 24px; }
+.bug.tough::before { background: radial-gradient(circle at 50% 38%, #c1411f, #6d1f0c 72%); border-color: #3d1207; }
+.bug.tough.hit::before { background: radial-gradient(circle at 50% 38%, #f0925f, #b8542a 72%); border-color: #6b2f11; }
 .bug.squash { animation: bugSquash .26s ease-in forwards; pointer-events: none; }
 @keyframes bugPulse {
-  0%, 100% { box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
-  50% { box-shadow: 0 3px 16px rgba(200, 60, 40, .55); }
+  0%, 100% { filter: none; }
+  50% { filter: drop-shadow(0 0 6px rgba(200, 60, 40, .85)); }
 }
 /* 手机上放大一点，30px 在触屏上不好点 */
 @media (max-width: 640px) {

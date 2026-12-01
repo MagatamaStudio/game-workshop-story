@@ -1347,7 +1347,6 @@ UI.render = function () {
     if (it.hp > 1) {
       it.hp--;
       el.classList.add('hit');
-      el.textContent = '🐞';
       GD.SFX.click();
       UI.toast(GD.I18N.T('ui.0725'));
       return;
@@ -1391,9 +1390,11 @@ UI.render = function () {
       node.className = 'bug' + (roll.tough ? ' tough' : '');
       node.setAttribute('data-bug', String(b.uid));
       node.setAttribute('title', GD.I18N.T(roll.tough ? 'ui.0725' : 'ui.0723'));
-      node.textContent = roll.tough ? '🐞' : '🐛';
+      node.setAttribute('aria-label', GD.I18N.T(roll.tough ? 'ui.0725' : 'ui.0723'));
+      /* 虫身由 CSS 画（见 .bug::before），不依赖 emoji 字体 */
+      /* 只在下半区（开发日志那一带）冒头，别挡住档位 / 小决定这些要点的按钮 */
       node.style.left = (4 + Math.random() * 84).toFixed(1) + '%';
-      node.style.top = (10 + Math.random() * 72).toFixed(1) + '%';
+      node.style.top = (56 + Math.random() * 24).toFixed(1) + '%';
       layer.appendChild(node);
       b.list.push({ uid: b.uid, el: node, hp: roll.hp, worth: roll.worth,
         die: now + (c.life || 5) });
