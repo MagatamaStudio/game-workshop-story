@@ -1754,3 +1754,43 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 .lang-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .set-note { font-size: 10.5px; line-height: 1.6; margin-top: 7px; }
+
+/* ---------------- 四项分 / 破纪录 ---------------- */
+.cats-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 12px 0 4px;
+}
+.cat-item {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 9px;
+  background: var(--card2);
+}
+.cat-item label { font-size: 10px; color: var(--dim2); }
+.cat-item b { font-family: var(--mono); font-size: 14px; color: var(--text); }
+.cat-item.rec { border-color: var(--accent); background: var(--accent-soft); }
+.cat-item.rec b { color: var(--accent); }
+.cat-up { font-style: normal; font-family: var(--mono); font-size: 10px; color: var(--good); }
+.rec-badge {
+  margin: 6px auto 0;
+  width: fit-content;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  animation: recPop .35s ease-out;
+}
+@keyframes recPop {
+  from { transform: scale(.8); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}

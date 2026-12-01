@@ -706,6 +706,8 @@
       day: 0,
       phase: 'planning',
       plan: { genre: 'rpg', theme: 'fantasy', leader: 'zhou', platform: 'arc72', name: '', scale: 'mid' },
+      /* 历史最高分：结算时用来判断「破纪录」 */
+      best: { total: 0, cats: { code: 0, script: 0, art: 0, audio: 0 } },
       project: null,
       event: null,
       review: null,
@@ -2382,6 +2384,21 @@
         /* 记录这部作品的四个单项分，年底评「最佳画面 / 音乐 / 剧情」要用 */
         var myCats = E.catScores(s, s.plan, s.review.total);
         s.lastResult.cats = myCats;
+  /* 破纪录：跟历史最高比，结算时高亮 */
+  var prevBest = (s.best && typeof s.best.total === 'number') ? s.best.total : 0;
+  var isFirst = s.history.length <= 1;
+  s.lastResult.isRecord = !isFirst && s.review.total > prevBest;
+  s.lastResult.beatBy = s.lastResult.isRecord ? s.review.total - prevBest : 0;
+  s.lastResult.catRecords = {};
+  ['code', 'script', 'art', 'audio'].forEach(function (k) {
+    var pb = (s.best && s.best.cats && s.best.cats[k]) || 0;
+    if (!isFirst && myCats[k] > pb) s.lastResult.catRecords[k] = myCats[k] - pb;
+  });
+  if (!s.best) s.best = { total: 0, cats: {} };
+  if (s.review.total > (s.best.total || 0)) {
+    s.best.total = s.review.total;
+    s.best.cats = { code: myCats.code, script: myCats.script, art: myCats.art, audio: myCats.audio };
+  }
         if (!Array.isArray(s.yearWorks)) s.yearWorks = [];
         s.yearWorks.push({
           year: E.year(s), title: E.gameName(s),

@@ -2127,6 +2127,7 @@ UI.render = function () {
     });
     html += '</div>' +
       '<div class="review-total" id="rtotal">—</div>' +
+      '<div id="rcats"></div>' +
       GD.I18N.T('ui.0429') +
       '</div>';
     el.review.innerHTML = html;
@@ -2160,6 +2161,10 @@ UI.render = function () {
       var tEl = byId('rtotal');
       if (tEl) {
         tEl.textContent = s.review.total + ' / 40';
+        if (s.lastResult && s.lastResult.cats) {
+          var box = byId('rcats');
+          if (box) box.innerHTML = catsRowHtml(s.lastResult);
+        }
         tEl.classList.add('shown');
         if (s.review.total >= 32) tEl.classList.add('great');
         else if (s.review.total < 20) tEl.classList.add('poor');
@@ -2360,6 +2365,25 @@ UI.render = function () {
 
   /* ---------------- 收尾 ---------------- */
 
+  /* 四项分（程序 / 剧本 / 美术 / 音效）：玩家反馈要看到「具体强在哪」 */
+  var CAT_KEY = {
+    code: 'ui.0702', script: 'ui.0703', art: 'ui.0704', audio: 'ui.0705'
+  };
+  function catsRowHtml(r) {
+    if (!r || !r.cats) return '';
+    var rec = r.catRecords || {};
+    var html = '<div class="cats-row">';
+    ['code', 'script', 'art', 'audio'].forEach(function (k) {
+      var v = r.cats[k];
+      if (v == null) return;
+      var up = rec[k] ? '<i class="cat-up">+' + rec[k] + '</i>' : '';
+      html += '<span class="cat-item' + (rec[k] ? ' rec' : '') + '">' +
+        '<label>' + GD.I18N.T(CAT_KEY[k]) + '</label><b>' + v + '</b>' + up + '</span>';
+    });
+    html += '</div>';
+    return html;
+  }
+
   function buildDone() {
     var r = s.lastResult;
     if (!r) return;
@@ -2369,8 +2393,11 @@ UI.render = function () {
 
     el.stage.innerHTML =
       '<div class="done">' +
-      GD.I18N.T('ui.0494') + esc(E.gameName(s)) + GD.I18N.T('ui.0495') +
+      GD.I18N.T('ui.0494') + esc(E.histName(r)) + GD.I18N.T('ui.0495') +
       '<div class="done-score ' + cls + '">' + r.total + '<span>/40</span></div>' +
+      (r.isRecord ? '<div class="rec-badge">' + GD.I18N.T('ui.0700') + ' +' + r.beatBy +
+        GD.I18N.T('ui.0701') + '</div>' : '') +
+      catsRowHtml(r) +
       GD.I18N.T('ui.0496') + num(r.copies) + GD.I18N.T('ui.0497') +
       GD.I18N.T('ui.0498') + money(r.revenue) + '</b></div>' +
       GD.I18N.T('ui.0499') + money(r.cost || 0) + '</b></div>' +
