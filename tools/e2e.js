@@ -1303,6 +1303,32 @@ await sleep(150);
   var totalShown = await evalJs(`({ text: document.querySelector('#rtotal').textContent })`);
   check('总分揭晓', /\d+ \/ 40/.test(totalShown.text), totalShown.text);
 
+  /* 四项分：必须是「当前这一部」的，不能是上一部留下的 lastResult */
+  var catsUI = await evalJs(`(() => {
+    const st = GD.getState();
+    const items = [...document.querySelectorAll('#rcats .cat-item')];
+    const want = GD.Engine.catScores(st, st.plan, st.review.total);
+    const got = {};
+    items.forEach(it => {
+      const k = it.getAttribute('data-cat');
+      got[k] = Number((it.querySelector('b') || {}).textContent);
+    });
+    const cs = items.length ? getComputedStyle(items[0].querySelector('label')) : null;
+    const bg = items.length ? getComputedStyle(items[0]).backgroundColor : '';
+    return {
+      n: items.length, got: got, want: want, bg: bg,
+      labelColor: cs && cs.color,
+      stale: st.lastResult ? JSON.stringify(st.lastResult.cats) : null
+    };
+  })()`);
+  check('评审页显示四项分', catsUI.n === 4, JSON.stringify(catsUI.got));
+  check('四项分用的是当前这一部的数据',
+    ['code', 'script', 'art', 'audio'].every(k => catsUI.got[k] === catsUI.want[k]),
+    JSON.stringify(catsUI.got) + ' vs ' + JSON.stringify(catsUI.want));
+  check('四项分底色不透明（不会把字洗灰）',
+    catsUI.bg === 'rgb(255, 255, 255)', catsUI.bg);
+  check('四项分标签不是浅灰', catsUI.labelColor !== 'rgb(155, 144, 128)', catsUI.labelColor);
+
   /* ---------- 7. 发售决策 ---------- */
   await evalJs(`(() => { const s = GD.getState(); s.timer = 8; })()`);
   await sleep(350);

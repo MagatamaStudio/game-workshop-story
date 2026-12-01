@@ -3264,5 +3264,29 @@ function playOne(s, plan, choice) {
   ok('解锁：开局默认企划可立项', !!E.startProject(s2, s2.plan));
 })();
 
+/* ---------- 样式表：不能引用不存在的 CSS 变量 ---------- */
+(function () {
+  var fs = require('fs');
+  var path = require('path');
+  var css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+
+  var used = {};
+  var m;
+  var useRe = /var\(\s*(--[a-zA-Z0-9-]+)/g;
+  while ((m = useRe.exec(css))) used[m[1]] = (used[m[1]] || 0) + 1;
+
+  var defined = {};
+  var defRe = /(--[a-zA-Z0-9-]+)\s*:/g;
+  while ((m = defRe.exec(css))) defined[m[1]] = true;
+
+  var missing = Object.keys(used).filter(function (v) { return !defined[v]; });
+  ok('样式表没有引用未定义的 CSS 变量', missing.length === 0,
+    missing.map(function (v) { return v + '×' + used[v]; }).join(', '));
+
+  /* 写错的变量名会让整条声明失效（本次 --card2 / --good 就是这么来的） */
+  ok('样式表变量数量正常', Object.keys(defined).length >= 20,
+    Object.keys(defined).length + ' 个');
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

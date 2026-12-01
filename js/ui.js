@@ -2287,10 +2287,10 @@ UI.render = function () {
       var tEl = byId('rtotal');
       if (tEl) {
         tEl.textContent = s.review.total + ' / 40';
-        if (s.lastResult && s.lastResult.cats) {
-          var box = byId('rcats');
-          if (box) box.innerHTML = catsRowHtml(s.lastResult);
-        }
+        /* 四项分要算「当前这一部」的：s.lastResult 是上一部发售时才写的，
+         * 直接拿来用会把上一部的分挂在这一次的总分下面。破纪录只在结算页标。 */
+        var box = byId('rcats');
+        if (box) box.innerHTML = catsRowHtml({ cats: E.catScores(s, s.plan, s.review.total) });
         tEl.classList.add('shown');
         if (s.review.total >= 32) tEl.classList.add('great');
         else if (s.review.total < 20) tEl.classList.add('poor');
@@ -2503,7 +2503,7 @@ UI.render = function () {
       var v = r.cats[k];
       if (v == null) return;
       var up = rec[k] ? '<i class="cat-up">+' + rec[k] + '</i>' : '';
-      html += '<span class="cat-item' + (rec[k] ? ' rec' : '') + '">' +
+      html += '<span class="cat-item' + (rec[k] ? ' rec' : '') + '" data-cat="' + k + '">' +
         '<label>' + GD.I18N.T(CAT_KEY[k]) + '</label><b>' + v + '</b>' + up + '</span>';
     });
     html += '</div>';

@@ -1773,14 +1773,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   padding: 8px 10px;
   border: 1px solid var(--line2);
   border-radius: 9px;
-  background: var(--card2);
+  background: var(--card-2);
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 .mkt-sale label { font-size: 10px; color: var(--dim2); letter-spacing: .5px; }
 .mkt-sale b { font-family: var(--mono); font-size: 13px; }
-.mkt-sale b.good { color: var(--good); }
+.mkt-sale b.good { color: var(--ok); }
 
 /* ---------------- 销售页内嵌宣发 ---------------- */
 .mkt-inline { margin-top: 14px; }
@@ -1846,17 +1846,25 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cat-item {
   display: flex;
   align-items: baseline;
-  gap: 4px;
-  padding: 5px 10px;
-  border: 1px solid var(--line2);
+  gap: 5px;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
   border-radius: 9px;
-  background: var(--card2);
+  /* 底色必须是不透明的：弹窗下面压着暗色遮罩，半透明会把字洗灰 */
+  background: var(--panel);
 }
-.cat-item label { font-size: 10px; color: var(--dim2); }
-.cat-item b { font-family: var(--mono); font-size: 14px; color: var(--text); }
+.cat-item label { font-size: 11px; color: var(--dim); }
+.cat-item b { font-family: var(--mono); font-size: 14.5px; font-weight: 700; color: var(--text); }
 .cat-item.rec { border-color: var(--accent); background: var(--accent-soft); }
+.cat-item.rec label { color: var(--accent); }
 .cat-item.rec b { color: var(--accent); }
-.cat-up { font-style: normal; font-family: var(--mono); font-size: 10px; color: var(--good); }
+.cat-up {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ok);
+}
 .rec-badge {
   margin: 6px auto 0;
   width: fit-content;
