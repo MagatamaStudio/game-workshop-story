@@ -4,7 +4,7 @@
  *
  * 依赖：
  *   <OUT>/ui-map.json   由 tools/i18n-extract-ui.js 生成（位置映射）
- *   js/i18n/ui-<lang>.json  → 编译进 js/i18n/<lang>.js（由 i18n-build.js 负责）
+ *   翻译直接写进 js/i18n/<lang>.js（没有构建步骤）
  *
  * 作用：把 js/ui.js 里每一处中文字面量替换成 GD.I18N.T('ui.xxxx')，
  *       同时保证原来的引号/转义不受影响。
@@ -49,4 +49,4 @@ sorted.forEach(h => {
 
 fs.writeFileSync(SRC, code, 'utf8');
 console.log('已替换 ' + changed + ' 处字面量为 T() 调用');
-console.log('注意：替换后需重新跑 node tools/i18n-build.js 与两套测试');
+console.log('注意：替换后补上 js/i18n/<lang>.js 里对应的 key，并跑两套测试');

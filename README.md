@@ -167,7 +167,7 @@ docs/            设计文档与截图
 ```
 js/i18n/index.js         运行时：T() / setLocale() / 快照还原 / 日期格式化
 js/i18n/dom.js           把 index.html 里 data-i18n 标记的静态文案换成译文
-js/i18n/zh|en|ja|ru.js   编译好的语言包（各 60–90 KB）
+js/i18n/zh|en|ja|ru.js   语言包（各 60–90 KB），翻译直接改这里
 ```
 
 界面文案在 `js/ui.js` 里通过 `GD.I18N.T("ui.xxxx")` 取；HTML 静态文字用 `data-i18n` / `data-i18n-title` / `data-i18n-aria` 标记。
@@ -177,10 +177,10 @@ js/i18n/zh|en|ja|ru.js   编译好的语言包（各 60–90 KB）
 ```bash
 node tools/i18n-extract-ui.js   # 从 ui.js 提取界面文案，生成 key 与位置映射
 node tools/i18n-apply-ui.js     # 把 ui.js 里的字面量替换成 T() 调用
-node tools/i18n-build.js        # 把翻译 JSON 编译成 js/i18n/<lang>.js
 ```
 
-翻译源是仓库外的一份 JSON（每语言若干文件，格式 `{ key, original, translation, context }`），构建时编译成语言包，不占仓库体积，也不影响零构建。
+翻译**直接写在 `js/i18n/<lang>.js` 里**，没有外部源目录、也没有构建步骤：加文案就是直接往对应语言包里加一条 key。
+`node tools/test.js` 会检查四语言 key 是否齐平、英俄里有没有漏翻的中文、以及 `js/tips.js` 是否四语言齐全。
 
 ### 已知限制
 
