@@ -278,6 +278,8 @@ function playOnce(seed, strat) {
     yearResults: s.yearResults,
     revSum: revSum, profitSum: profitSum,
     dom: E.dominance(s),
+    fans: Math.round(s.fans || 0),
+    fanF: E.fanFactor(s),
     lastScore: s.history.length ? s.history[s.history.length - 1].total : 0
   };
 }
@@ -429,6 +431,10 @@ var domMax = rows.filter(function (r) { return r.dom && r.dom.tier === GD.BAL.do
 console.log('\n=== 垄断度（终局）===');
 console.log('  中位 ' + med(domScores) + ' · 范围 ' + Math.min.apply(null, domScores) + '–' +
   Math.max.apply(null, domScores) + ' · 拿满档 ' + domMax + '/' + rows.length);
+var fanVals = rows.map(function (r) { return r.fans || 0; });
+console.log('  终局粉丝 中位 ' + Math.round(med(fanVals)).toLocaleString('en-US') +
+  ' · 销量倍率 中位 ' + med(rows.map(function (r) { return (r.fanF || 1); })).toFixed(2) +
+  '（封顶 ' + (1 + ((GD.BAL.fanCap) || 3)) + '）');
 
 console.log('\n=== 机制断言 ===');var problems = [];
 function assert(name, cond, detail) {

@@ -2228,10 +2228,18 @@
     return s.day + remain;
   };
 
+  /* 粉丝对销量的加成：平方根 + 封顶，打破「粉丝越多卖越多」的滚雪球。
+   * 封顶值放在 BAL.fanCap，抬高它才能让「攒品牌」在后期继续起作用。 */
+  E.fanFactor = function (s) {
+    var cap = (BAL && BAL.fanCap) || 3;
+    var div = (BAL && BAL.fanSqrtDiv) || 160;
+    return 1 + Math.min(cap, Math.sqrt(Math.max(0, (s && s.fans) || 0)) / div);
+  };
+
   /* 销量预估（给发售决策用） */
   E.estimateSales = function (s, mult) {
     var total = s.review.total;
-    var fanF = 1 + Math.min(3, Math.sqrt(Math.max(0, s.fans)) / 160);   // 平方根 + 封顶：打破「粉丝越多卖越多」的滚雪球
+    var fanF = E.fanFactor(s);
     var scoreF = Math.pow(total / 40, 2.5) * 2.2;
     var salesMult = 1 + (((s.project && s.project.salesPct) || 0) / 100);
     var sequelMult = (s.project && s.project.sequel) ? BAL.sequelSales : 1;
@@ -2247,7 +2255,7 @@
 
   E.startSales = function (s) {
     var total = s.review.total;
-    var fanF = 1 + Math.min(3, Math.sqrt(Math.max(0, s.fans)) / 160);   // 平方根 + 封顶：打破「粉丝越多卖越多」的滚雪球
+    var fanF = E.fanFactor(s);
     var scoreF = Math.pow(total / 40, 2.5) * 2.2;
     var rnd = 0.85 + Math.random() * 0.3;
     var windowMult = s.release ? s.release.mult : 1;

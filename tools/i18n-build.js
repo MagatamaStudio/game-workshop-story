@@ -1,113 +1,99 @@
 'use strict';
 /* ============================================================
- * tools/i18n-build.js —— 把翻译 JSON 编译成游戏能直接加载的语言包
+ * tools/i18n-build.js —— 语言包检查工具
  *
- * 用法：node tools/i18n-build.js [源目录]
- *   源目录默认 D:\Project\Github\game-workshop-i18n
+ * 用法：node tools/i18n-build.js
  *
- * 为什么需要这一步：游戏零构建、file:// 可直接运行，
- * 不能用 fetch 读 JSON，只能生成 <script> 能引用的 JS。
+ * 翻译现在直接写在 js/i18n/<lang>.js 里（不再有外部翻译源目录），
+ * 所以这个脚本从「编译」改成「校验」：
+ *   1. 四语言 key 集合必须完全一致
+ *   2. 英 / 俄 里不能有漏翻的中文（日文有汉字，不查）
+ *   3. 报一下各语言条数与体积
  *
- * 输出：js/i18n/<lang>.js
- *   window.GD.I18N.en = { "genre.rpg.name": "RPG", ... }
+ * 有问题时以非 0 退出，方便挂到提交前检查。
  * ============================================================ */
 
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const SRC = process.argv[2] || 'D:\\Project\\Github\\game-workshop-i18n';
-const OUT = path.join(ROOT, 'js', 'i18n');
+const DIR = path.join(ROOT, 'js', 'i18n');
 const LANGS = ['zh', 'en', 'ja', 'ru'];
 
-if (!fs.existsSync(SRC)) {
-  console.error('找不到翻译源目录：' + SRC);
+function loadPack(lang) {
+  const p = path.join(DIR, lang + '.js');
+  if (!fs.existsSync(p)) throw new Error('缺少语言包：' + p);
+  const raw = fs.readFileSync(p, 'utf8');
+  const marker = 'GD.I18N[' + JSON.stringify(lang) + '] = ';
+  const at = raw.indexOf(marker);
+  if (at < 0) throw new Error(lang + '.js 结构不符（找不到 ' + marker.trim() + '）');
+  let body = raw.slice(at + marker.length).trim();
+  if (body.endsWith(';')) body = body.slice(0, -1);
+  return { dict: JSON.parse(body), bytes: Buffer.byteLength(raw) };
+}
+
+const packs = {};
+let failed = false;
+
+LANGS.forEach(function (lang) {
+  try {
+    packs[lang] = loadPack(lang);
+  } catch (e) {
+    console.error('✗ ' + e.message);
+    failed = true;
+  }
+});
+
+if (failed) process.exit(1);
+
+const CJK = /[\u4e00-\u9fff]/;
+const base = Object.keys(packs.zh.dict).sort();
+
+console.log('\n语言包检查（js/i18n/）');
+console.log('  语言   条数    体积');
+LANGS.forEach(function (lang) {
+  const p = packs[lang];
+  console.log('  ' + lang.padEnd(6) + String(Object.keys(p.dict).length).padEnd(7) +
+    (p.bytes / 1024).toFixed(1) + ' KB');
+});
+
+/* 1. key 集合一致 */
+LANGS.filter(function (l) { return l !== 'zh'; }).forEach(function (lang) {
+  const keys = Object.keys(packs[lang].dict).sort();
+  const missing = base.filter(function (k) { return keys.indexOf(k) < 0; });
+  const extra = keys.filter(function (k) { return base.indexOf(k) < 0; });
+  if (missing.length || extra.length) {
+    failed = true;
+    console.error('\n✗ ' + lang + ' 与 zh 不一致：缺 ' + missing.length + ' 条，多 ' + extra.length + ' 条');
+    if (missing.length) console.error('   缺：' + missing.slice(0, 8).join(', '));
+    if (extra.length) console.error('   多：' + extra.slice(0, 8).join(', '));
+  }
+});
+
+/* 2. 漏翻的中文 */
+['en', 'ru'].forEach(function (lang) {
+  const leaks = Object.keys(packs[lang].dict).filter(function (k) {
+    return CJK.test(packs[lang].dict[k]);
+  });
+  if (leaks.length) {
+    failed = true;
+    console.error('\n✗ ' + lang + ' 里有 ' + leaks.length + ' 条中文没翻：' + leaks.slice(0, 8).join(', '));
+  }
+});
+
+/* 3. 空值（纯空格是有意的连接符，比如英文里「1995 年」只留年份，不算空） */
+LANGS.forEach(function (lang) {
+  const empty = Object.keys(packs[lang].dict).filter(function (k) {
+    return String(packs[lang].dict[k] == null ? '' : packs[lang].dict[k]).length === 0;
+  });
+  if (empty.length) {
+    failed = true;
+    console.error('\n✗ ' + lang + ' 里有 ' + empty.length + ' 条空译文：' + empty.slice(0, 8).join(', '));
+  }
+});
+
+if (failed) {
+  console.error('\n✗ 语言包检查未通过');
   process.exit(1);
 }
-fs.mkdirSync(OUT, { recursive: true });
-
-const dicts = {};
-let uiStats = 0;
-const stats = [];
-
-LANGS.forEach(lang => {
-  const dir = path.join(SRC, lang);
-  if (!fs.existsSync(dir)) { console.warn('跳过缺失语言：' + lang); return; }
-
-  const files = fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort();
-  const dict = {};
-  const seen = new Set();
-  let dup = 0, empty = 0;
-
-  files.forEach(f => {
-    let arr;
-    try {
-      arr = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-    } catch (e) {
-      console.error('  ✗ ' + lang + '/' + f + ' 解析失败：' + e.message);
-      process.exitCode = 1;
-      return;
-    }
-    arr.forEach(e => {
-      if (!e || !e.key) return;
-      if (seen.has(e.key)) { dup++; return; }
-      seen.add(e.key);
-      const v = e.translation;
-      if (v == null || !String(v).trim()) { empty++; return; }
-      dict[e.key] = String(v);
-    });
-  });
-
-  /* 界面文案（ui.js 提取出来的）单放一个目录，一起合进语言包 */
-  var uiFile = path.join(SRC, "_ui", "ui-" + lang + ".json");
-  if (fs.existsSync(uiFile)) {
-    try {
-      JSON.parse("[]");
-      var uiArr = JSON.parse(fs.readFileSync(uiFile, "utf8"));
-      var uiN = 0;
-      uiArr.forEach(function (e) {
-        if (!e || !e.key) return;
-        var v = e.translation;
-        if (v == null || !String(v).length) return;
-        dict[e.key] = String(v);
-        uiN++;
-      });
-      uiStats = uiN;
-    } catch (err) {
-      console.error("  ✗ _ui/ui-" + lang + ".json 解析失败：" + err.message);
-      process.exitCode = 1;
-    }
-  }
-
-  dicts[lang] = dict;
-  const src = '/* 自动生成，勿手改 —— 由 tools/i18n-build.js 从翻译 JSON 编译 */\n' +
-    'window.GD = window.GD || {};\n' +
-    'GD.I18N = GD.I18N || {};\n' +
-    'GD.I18N[' + JSON.stringify(lang) + '] = ' + JSON.stringify(dict) + ';\n';
-
-  fs.writeFileSync(path.join(OUT, lang + '.js'), src, 'utf8');
-  stats.push({ lang, keys: Object.keys(dict).length, ui: uiStats, bytes: Buffer.byteLength(src), dup, empty });
-  uiStats = 0;
-});
-
-console.log('\n语言包已生成到 js/i18n/');
-console.log('  语言   条数    体积');
-stats.forEach(s => {
-  console.log('  ' + s.lang.padEnd(6) + String(s.keys).padEnd(7) + (s.bytes / 1024).toFixed(1) + ' KB' + (s.ui ? '（含界面 ' + s.ui + '）' : '') +
-    (s.dup ? '  · 重复 key ' + s.dup : '') + (s.empty ? '  · 空译文 ' + s.empty : ''));
-});
-
-/* key 集合必须完全一致 */
-const base = dicts.zh ? Object.keys(dicts.zh).sort() : null;
-if (base) {
-  let ok = true;
-  Object.keys(dicts).filter(l => l !== 'zh').forEach(l => {
-    const other = Object.keys(dicts[l]).sort();
-    const diff = base.filter(k => !dicts[l][k]).concat(other.filter(k => !dicts.zh[k]));
-    if (diff.length) {
-      ok = false;
-      console.error('\n⚠ ' + l + ' 与 zh 的 key 不一致，差异 ' + diff.length + ' 条，例如：' + diff.slice(0, 5).join(', '));
-    }
-  });
-  console.log(ok ? '\n✓ 各语言 key 集合与 zh 完全一致（' + base.length + ' 条）' : '');
-}
+console.log('\n✓ 四语言 ' + base.length + ' 条 key 完全一致，没有漏翻、没有空值');

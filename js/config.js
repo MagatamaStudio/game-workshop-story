@@ -1321,6 +1321,11 @@ GD.DECLARATIONS_RETRY = [
     adCost: 50000,
     adBoost: 1.4,
     fanPerCopy: 1 / 500,
+    /* 粉丝对销量的加成：1 + min(fanCap, √fans / fanSqrtDiv)。
+     * 原来是 3 / 160（粉丝到 23 万就封顶），后期品牌大作小作没区别；
+     * 抬高封顶后「攒品牌」这件事才会在后期继续生效。 */
+    fanCap: 3,
+    fanSqrtDiv: 160,
     fanDecayPerYear: 0.05,   // 粉丝每年衰减 5%，防止无限滚雪球
     rescue: 200000,
     brokeMonthsToFail: 2,   // 连续几个月付不出钱就清算

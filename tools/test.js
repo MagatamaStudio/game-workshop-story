@@ -3474,6 +3474,16 @@ function playOne(s, plan, choice) {
   var gLarge = fansAfter('large', 200000);
   ok('规模：同样销量下大型粉丝最多', gLarge > gMid && gMid > gSmall,
     [gSmall, gMid, gLarge].map(function (x) { return Math.round(x); }).join(' < '));
+  /* 粉丝对销量的加成：平方根 + 封顶 */
+  ok('粉丝系数：没粉丝时是 1', near(E.fanFactor({ fans: 0 }), 1, 1e-9));
+  ok('粉丝系数：粉丝越多越接近封顶',
+    E.fanFactor({ fans: 10000 }) < E.fanFactor({ fans: 100000 }));
+  ok('粉丝系数：到封顶后不再涨',
+    near(E.fanFactor({ fans: 500000 }), E.fanFactor({ fans: 5000000 }), 1e-9));
+  ok('粉丝系数：封顶值就是 1 + fanCap',
+    near(E.fanFactor({ fans: 5000000 }), 1 + BAL.fanCap, 1e-9),
+    E.fanFactor({ fans: 5000000 }).toFixed(2));
+  ok('粉丝系数：空状态不崩', E.fanFactor(null) === 1 && E.fanFactor({}) === 1);
 })();
 
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
