@@ -2006,6 +2006,52 @@ await sleep(150);
   })()`);
   check('恢复后引擎可正常推进', restored === 'ok', restored);
 
+  /* ---------- 13. 设置页「重开」真的清档 ----------
+   * 这条曾经是致命 bug：先 removeItem 再 location.reload()，
+   * 而 beforeunload 会触发 save()，把刚删的进度原样写回去 → 点了等于没点。 */
+  await evalJs(`(function () {
+    var s = GD.getState();
+    s.money = 424242424;
+    s.day = (1990 - GD.BAL.startYear) * GD.BAL.daysPerYear;
+  })()`);
+  await sleep(300);
+  var beforeReset = await evalJs(`({
+    money: Math.round(GD.getState().money),
+    year: GD.Engine.year(GD.getState()),
+    hasSave: !!localStorage.getItem(GD.Engine.SAVE_KEY)
+  })`);
+  check('重开前：存档存在且进度不在起点',
+    beforeReset.hasSave === true && beforeReset.year > 1972 && beforeReset.money > 1000000,
+    JSON.stringify(beforeReset));
+
+  await evalJs(`document.querySelector('[data-act="settings"]').click()`);
+  await sleep(300);
+  var resetLabel0 = await evalJs(`document.querySelector('[data-act="save-reset"]').textContent`);
+  await evalJs(`document.querySelector('[data-act="save-reset"]').click()`);
+  await sleep(300);
+  var resetLabel1 = await evalJs(`document.querySelector('[data-act="save-reset"]').textContent`);
+  check('重开要先点两次确认', resetLabel0 !== resetLabel1 && resetLabel1.length > 0,
+    resetLabel0 + ' → ' + resetLabel1);
+
+  await evalJs(`document.querySelector('[data-act="save-reset"]').click()`);
+  await waitFor(async function () {
+    return await evalJs('document.readyState === "complete" && !!window.GD && !!window.GD.getState');
+  }, 15000, 'reset-reload');
+  await sleep(800);
+
+  var afterReset = await evalJs(`({
+    money: Math.round(GD.getState().money),
+    startMoney: GD.BAL.startMoney,
+    year: GD.Engine.year(GD.getState()),
+    phase: GD.getState().phase,
+    hasSave: !!localStorage.getItem(GD.Engine.SAVE_KEY)
+  })`);
+  check('重开后回到 1972 且存档被清掉',
+    afterReset.year === 1972 && afterReset.hasSave === false,
+    JSON.stringify(afterReset));
+  check('重开后现金回到初始值', afterReset.money === afterReset.startMoney,
+    afterReset.money + ' vs ' + afterReset.startMoney);
+
   cdp.close();
   child.kill();
   await sleep(300);

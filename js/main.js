@@ -38,6 +38,9 @@
 
 function save() {
     if (!state) return;
+    /* 「重开」是先删存档再 reload，而 reload 会触发 beforeunload / visibilitychange，
+     * 不挡住的话 save() 会把刚删掉的进度又原样写回去，重开就等于没点。 */
+    if (GD.resetting) return;
     try {
       localStorage.setItem(E.SAVE_KEY, E.serialize(state));
     } catch (err) {

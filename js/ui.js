@@ -526,6 +526,10 @@
           return;
         }
         ui.confirmReset = false;
+        /* 置位给 main.js 的 save() 看：reload 时的 beforeunload 不能再存档，
+         * 否则刚删掉的进度会被原样写回去。万一 reload 被拦下来，再放开存档。 */
+        GD.resetting = true;
+        window.setTimeout(function () { GD.resetting = false; }, 2000);
         try {
           localStorage.removeItem(E.SAVE_KEY);
           localStorage.removeItem(E.SAVE_KEY_LEGACY);
