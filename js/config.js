@@ -1128,7 +1128,7 @@ GD.DECLARATIONS_RETRY = [
    * 小 / 中 / 大 决定成本、周期、销量和品质上限 —— 这是「这一部押多大」的决策。 */
   GD.SCALES = [
     { id: 'small', name: '小型', short: '小', desc: '成本低、周期短，卖得少',
-      cost: 0.62, days: 0.80, sales: 0.60, quality: 0.96 },
+      cost: 0.62, days: 0.80, sales: 0.56, quality: 0.96 },
     { id: 'mid', name: '中型', short: '中', desc: '均衡，默认',
       cost: 1.00, days: 1.00, sales: 1.00, quality: 1.00 },
     { id: 'large', name: '大型', short: '大', desc: '成本高、周期长，上限也高',

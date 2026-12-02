@@ -133,9 +133,41 @@ var STRATEGIES = {
       }
       return base;
     }
+  },
+
+  /* 刷钱流：玩家反馈的那条路线 —— 小型 + 打磨（慢速）+ 挑热门。
+   * 用来量「低成本快出片再攒钱买设备」到底有多强。 */
+  exploit: {
+    name: '小型打磨',
+    mode: 'polish',
+    pick: function (s) {
+      var yr = E.year(s);
+      var plats = E.availablePlatforms(s).slice(-3);
+      var okG = E.availableGenres(s).map(function (x) { return x.id; });
+      var best = null;
+      for (var gi = 0; gi < GENRES.length; gi++) {
+        if (okG.indexOf(GENRES[gi]) < 0) continue;
+        for (var ti = 0; ti < THEMES.length; ti++) {
+          if (!E.comboUnlocked(s, GENRES[gi], THEMES[ti])) continue;
+          for (var pi = 0; pi < plats.length; pi++) {
+            var plan = {
+              genre: GENRES[gi], theme: THEMES[ti], leader: s.staff[0].id,
+              platform: plats[pi].id, scale: 'small'
+            };
+            var pv = E.preview(s, plan);
+            /* 相性 + 热门 换来的每块钱销量 */
+            var hot = (E.trendIsHotGenre(yr, GENRES[gi]) ? 1.10 : 1) *
+              (E.trendIsHotTheme(yr, THEMES[ti]) ? 1.25 : 1);
+            var value = E.effInstall(s, plats[pi]) * hot * E.affinity(GENRES[gi], THEMES[ti]) /
+              Math.max(1, pv.cost);
+            if (!best || value > best.value) best = { plan: plan, value: value };
+          }
+        }
+      }
+      return best ? best.plan : s.plan;
+    }
   }
 };
-
 function pickPlan(s, strat) {
   return strat.pick(s, strat);
 }
@@ -239,6 +271,8 @@ function playOnce(seed, strat) {
         if (!E.startProject(s, s.plan)) { stuck = 'poor2'; break; }
       }
       platformUse[s.plan.platform] = (platformUse[s.plan.platform] || 0) + 1;
+      /* 打法指定了开发档位（比如「小型打磨」），立项后立刻切过去 */
+      if (strat && strat.mode && s.phase === 'developing') E.setMode(s, strat.mode);
       continue;
     }
   }
@@ -467,11 +501,14 @@ assert('满分 40 是少数（≤10%）', fortyRate <= 0.10, (fortyRate * 100).t
 assert('绝大多数局能走到结局', rows.filter(function (r) { return r.ended === 'ending'; }).length >= rows.length * 0.9,
   rows.filter(function (r) { return r.ended === 'ending'; }).length + '/' + rows.length);
 /* 垄断度是后期唯一的追逐目标：
- * 太难（谁都拿不到）或太易（人人都满档）都失去意义 */
+ * 太难（谁都拿不到）或太易（人人都满档）都失去意义。
+ * 只对默认的均衡打法断言 —— 别的打法本来就该打出不同的行业地位。 */
 var domMed = med(domScores);
-assert('垄断度不好拿也不白送（中位 40–75）', domMed >= 40 && domMed <= 75, String(domMed));
-assert('垄断度满档不是默认结果', domMax <= Math.floor(rows.length * 0.34),
-  domMax + '/' + rows.length);
+if (!ONLY || ONLY === 'balanced') {
+  assert('垄断度不好拿也不白送（中位 40–75）', domMed >= 40 && domMed <= 75, String(domMed));
+  assert('垄断度满档不是默认结果', domMax <= Math.floor(rows.length * 0.34),
+    domMax + '/' + rows.length);
+}
 
 if (problems.length) {
   console.log('\n⚠ ' + problems.length + ' 项不达标：' + problems.join(' / '));

@@ -3474,7 +3474,18 @@ function playOne(s, plan, choice) {
   var gLarge = fansAfter('large', 200000);
   ok('规模：同样销量下大型粉丝最多', gLarge > gMid && gMid > gSmall,
     [gSmall, gMid, gLarge].map(function (x) { return Math.round(x); }).join(' < '));
-  /* 粉丝对销量的加成：平方根 + 封顶 */
+  /* 规模：小型是「快」不是「赚」——ROI 故意最低，靠周期短换数量 */
+  var roi = {};
+  GD.SCALES.forEach(function (x) { roi[x.id] = x.sales / x.cost; });
+  ok('规模 ROI：中型最高', roi.mid > roi.large && roi.mid > roi.small,
+    [roi.small, roi.mid, roi.large].map(function (x) { return x.toFixed(3); }).join(' / '));
+  ok('规模 ROI：小型最低（刷钱不再是最优）', roi.small < 0.93,
+    roi.small.toFixed(3));
+  ok('规模：小型周期最短', GD.SCALES.filter(function (x) {
+    return x.days < 1;
+  }).length === 1 && GD.SCALES[0].days < GD.SCALES[1].days);
+
+  /* 粉丝系数：没粉丝时是 1 */
   ok('粉丝系数：没粉丝时是 1', near(E.fanFactor({ fans: 0 }), 1, 1e-9));
   ok('粉丝系数：粉丝越多越接近封顶',
     E.fanFactor({ fans: 10000 }) < E.fanFactor({ fans: 100000 }));
