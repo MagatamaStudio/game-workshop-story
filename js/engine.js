@@ -2295,7 +2295,8 @@
 
     s.money += revenue;
     s.totalEarned += revenue;
-    s.fans += copies * BAL.fanPerCopy * E.traitFansMul(s) * E.bonusMul(s, 'fans');
+    s.fans += copies * BAL.fanPerCopy * E.traitFansMul(s) * E.bonusMul(s, 'fans') *
+      E.scaleFansMul(s.project && s.project.scale ? s.project.scale.id : 'mid');
     s.sales.sold += copies;
     s.sales.revenue += revenue;
     s.sales.index++;
@@ -2523,7 +2524,9 @@
           seriesKey: s.project.sequel ? s.project.sequel.seriesKey : null,
           seriesTitle: s.project.sequel ? s.project.sequel.seriesTitle : null,
           seq: s.project.sequel ? s.project.sequel.seq : 1,
-          sequelOf: s.project.sequel ? s.project.sequel.title : ''
+          sequelOf: s.project.sequel ? s.project.sequel.title : '',
+          /* 规模记进历史：移植时算粉丝要用 */
+          scale: s.project.scale ? s.project.scale.id : 'mid'
         };
         s.history.push(s.lastResult);
         /* 记录这部作品的四个单项分，年底评「最佳画面 / 音乐 / 剧情」要用 */
@@ -3080,17 +3083,99 @@
     return got;
   };
 
-  /* ---------------- 结局 ---------------- */
+  /* ---------------- 垄断度 ----------------
+   * 「钱多」不等于「统治行业」：这里看的是最近若干年里，
+   * 全行业最强的那部作品是不是你的。对手会随年代变强，
+   * 所以后期想继续压住，必须一直拿出比全场都好的货。
+   * 只统计最近 BAL.domWindow 年，早年辉煌会自然淡出。 */
 
+  E.dominantTier = function (score) {
+    var tiers = (BAL && BAL.domTiers) || [0, 25, 50, 75, 90];
+    var idx = 0;
+    for (var i = 0; i < tiers.length; i++) if (score >= tiers[i]) idx = i;
+    return idx;
+  };
+
+  E.dominance = function (s) {
+    var win = (BAL && BAL.domWindow) || 10;
+    var years = (s.yearResults || []).filter(function (y) {
+      return y && Array.isArray(y.awards) && y.awards.length;
+    });
+    years = years.slice(-win);
+
+    var n = 0, led = 0, edgeSum = 0, myBest = 0, theirBest = 0;
+    /* 玩家总分上限是 40，对手的分数上限是 BAL.rivalCap（46）——
+     * 直接比原始分会永远输在后期。这里按各自的上限归一化再比。 */
+    var myCeil = 40;
+    var theirCeil = (BAL && BAL.rivalCap) || 46;
+    years.forEach(function (y) {
+      var g = null;
+      for (var i = 0; i < y.awards.length; i++) {
+        if (y.awards[i] && y.awards[i].id === 'goty') { g = y.awards[i]; break; }
+      }
+      if (!g) g = y.awards[0];
+      if (!g) return;
+      var me = g.me || 0, them = g.them || 0;
+      /* 两边都是 0 说明那年压根没评选数据，别算进分母 */
+      if (!me && !them) return;
+      n++;
+      if (me > myBest) myBest = me;
+      if (them > theirBest) theirBest = them;
+      var meN = me / myCeil;
+      var themN = Math.min(1, them / theirCeil);
+      if (me > 0 && meN >= themN) led++;
+      edgeSum += Math.max(-0.4, Math.min(0.4, meN - themN));
+    });
+
+    var out = {
+      score: 0, tier: 0, years: n, led: led, edge: 0,
+      myBest: myBest, theirBest: theirBest, nextAt: null, left: 0
+    };
+    if (!n) {
+      var t0 = (BAL && BAL.domTiers) || [0, 25, 50, 75, 90];
+      out.nextAt = t0[1];
+      out.left = t0[1];
+      return out;
+    }
+
+    var leadRate = led / n;
+    var edge = edgeSum / n;
+    /* 归一化后的领先幅度：-0.05 以下算没优势，+0.25 以上算碾压 */
+    var edgeRate = Math.max(0, Math.min(1, (edge + 0.05) / 0.30));
+    var score = Math.round(100 * (0.7 * leadRate + 0.3 * edgeRate));
+    score = Math.max(0, Math.min(100, score));
+
+    var tiers = (BAL && BAL.domTiers) || [0, 25, 50, 75, 90];
+    out.score = score;
+    out.edge = Math.round(edge * 100) / 100;
+    out.tier = E.dominantTier(score);
+    var next = tiers[out.tier + 1];
+    out.nextAt = next == null ? null : next;
+    out.left = next == null ? 0 : Math.max(0, next - score);
+    return out;
+  };
+
+  /* 规模对粉丝积累的加成：小作坊攒不出盘子 */
+  E.scaleFansMul = function (scaleId) {
+    var m = (BAL && BAL.scaleFans) || {};
+    var v = m[scaleId];
+    return (typeof v === 'number' && isFinite(v) && v > 0) ? v : 1;
+  };
+
+  /* ---------------- 结局 ---------------- */
   E.ending = function (s) {
     var rep = Math.round(s.rep || 0);
     var wins = E.awardWins(s);
     var awards = (s.awards || []).length;
     var best = 0;
     for (var i = 0; i < s.history.length; i++) if (s.history[i].total > best) best = s.history[i].total;
+    var dom = E.dominance(s);
     var title, tone;
-    /* 判定顺序按文档 4.5：先看「年度游戏次数 + 声望」，再看声望，再看「小而美」 */
-    if (wins >= 3 && rep >= 80) { title = '时代定义者'; tone = '你定的规则，别人在遵守。'; }
+    /* 判定顺序：先看「是不是把整个行业压住了」，再看奖项与声望，最后看小而美 */
+    if (dom.score >= 90) {
+      title = '全行业垄断';
+      tone = '同行在开会讨论你的下一部，而不是自己的。';
+    } else if (wins >= 3 && rep >= 80) { title = '时代定义者'; tone = '你定的规则，别人在遵守。'; }
     else if (rep >= 50) { title = '一流工作室'; tone = '你活下来了，而且活得不错。'; }
     else if (s.fans >= 500000 && E.officeLevel(s) <= 3) { title = '小而美'; tone = '人不多，但每一部都拿得出手。'; }
     else { title = '勉强维生'; tone = '还在，还没倒。'; }
@@ -3104,7 +3189,11 @@
       wins: wins,
       rep: rep,
       fans: Math.round(s.fans),
-      earned: Math.round(s.totalEarned)
+      earned: Math.round(s.totalEarned),
+      dominance: dom.score,
+      dominanceTier: dom.tier,
+      dominanceYears: dom.years,
+      dominanceLed: dom.led
     };
   };
 
@@ -3219,7 +3308,8 @@
     s.money -= cost;
     s.money += pv.revenue;
     s.totalEarned += pv.revenue;
-    s.fans += pv.copies * BAL.fanPerCopy * E.traitFansMul(s) * E.bonusMul(s, 'fans');
+    s.fans += pv.copies * BAL.fanPerCopy * E.traitFansMul(s) * E.bonusMul(s, 'fans') *
+      E.scaleFansMul(h.scale || 'mid');
     if (!Array.isArray(h.ports)) h.ports = [];
     h.ports.push(targetId);
     h.platform = targetId;

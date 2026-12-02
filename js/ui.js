@@ -74,6 +74,9 @@
     ui.researchCount = (s.research && s.research.done) ? s.research.done.length : 0;
     ui.ruleFrom = (E.ruleFor(E.year(s)) || {}).from || 0;
     ui.rulesPaidN = (s.rulesPaid || []).length;
+    /* 垄断度：读档进来先对齐当前档位，别一上线就弹「升档」 */
+    ui.domYearCount = (s.yearResults || []).length;
+    ui.domTier = E.dominance(s).tier;
   ui.platSeen = {};
   ui.slowToast = readSlowToast();
   ui.platSeenInit = 0;
@@ -828,6 +831,19 @@ UI.render = function () {
     }
 
     if (GD.SFX && GD.SFX.setEra) GD.SFX.setEra(E.year(s));
+
+    /* 垄断度升档：后期唯一的「新目标」，所以值得单独弹一次 */
+    if ((s.yearResults || []).length !== ui.domYearCount) {
+      ui.domYearCount = (s.yearResults || []).length;
+      var dom = E.dominance(s);
+      if (ui.domTier != null && dom.tier > ui.domTier && dom.years > 0) {
+        UI.toast(GD.I18N.T('ui.0782') + GD.I18N.T('ui.076' + (dom.tier + 1)) +
+          GD.I18N.T('ui.0783') + dom.score);
+        GD.SFX.award();
+        if (el.industry && !el.industry.hidden) renderIndustry();
+      }
+      ui.domTier = dom.tier;
+    }
 
     /* 世代规则：进入新世代弹提示；带一次性投入的付完也弹一次 */
     var era = E.ruleFor(E.year(s));
@@ -1999,6 +2015,41 @@ UI.render = function () {
     return out.join(' · ');
   }
 
+  /* 垄断度：看最近几年全行业最强的是不是你的。
+   * 钱多不等于统治行业，所以单独做一条进度，把「后期该追什么」摆出来。 */
+  function domTierName(tier) {
+    var k = 'ui.076' + (tier + 1);
+    var v = GD.I18N.T(k);
+    /* 翻译缺失时别把 key 显示给玩家 */
+    return (v && v !== k) ? v : (['无名工作室', '有名字了', '一线工作室', '行业统治者', '全行业垄断'][tier] || '');
+  }
+
+  function dominanceBlockHtml() {
+    var d = E.dominance(s);
+    var pct = Math.max(0, Math.min(100, d.score));
+    var html = '<div class="dom-box">' +
+      '<div class="dom-head"><b>' + GD.I18N.T('ui.0770') + '</b>' +
+      '<span class="dom-score">' + d.score + '</span>' +
+      '<span class="dom-tier">' + esc(domTierName(d.tier)) + '</span></div>' +
+      '<div class="dom-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+      '<div class="dom-meta">';
+    if (d.years) {
+      html += GD.I18N.T('ui.0771') + d.years + GD.I18N.T('ui.0772') + d.led + GD.I18N.T('ui.0773') +
+        GD.I18N.T('ui.0774') + d.myBest + GD.I18N.T('ui.0785') + d.theirBest;
+    } else {
+      html += GD.I18N.T('ui.0775');
+    }
+    html += '</div>';
+    if (d.nextAt != null) {
+      html += '<div class="dom-next">' + GD.I18N.T('ui.0776') + esc(domTierName(d.tier + 1)) +
+        GD.I18N.T('ui.0777') + d.left + GD.I18N.T('ui.0778') + '</div>';
+    } else {
+      html += '<div class="dom-next done">' + GD.I18N.T('ui.0779') + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
   function renderIndustry() {
     var html = '<div class="panel-card">' +
       GD.I18N.T('ui.0350') +
@@ -2014,6 +2065,7 @@ UI.render = function () {
       GD.I18N.T('ui.0192') +
       '<div class="panel-scroll">';
 
+    html += dominanceBlockHtml();
     html += customEraBody();
 
     s.rivals.forEach(function (r) {
@@ -2356,6 +2408,8 @@ UI.render = function () {
       GD.I18N.T('ui.0450') + (r.rep || 0) + ' / 100</b></div>' +
       GD.I18N.T('ui.0451') + num(r.fans) + '</b></div>' +
       GD.I18N.T('ui.0452') + money(r.earned) + '</b></div>' +
+      GD.I18N.T('ui.0780') + (r.dominance || 0) + GD.I18N.T('ui.0781') +
+      esc(domTierName(r.dominanceTier || 0)) + '</b></div>' +
       '</div>' +
       GD.I18N.T('ui.0453') +
       GD.I18N.T('ui.0454') + ((s.ng || 0) + 1) + GD.I18N.T('ui.0455') +

@@ -1794,6 +1794,40 @@ await sleep(150);
   check('奖项墙标出哪些拿过', (awardUI.wall || {}).hasCount >= 2,
     'has=' + (awardUI.wall || {}).hasCount);
   check('行业面板顶部改成「奖项 N 座」', awardUI.sub.indexOf('奖项') >= 0, awardUI.sub);
+
+  /* ---------- 垄断度（后期目标）---------- */
+  var domUI = await evalJs(`(function () {
+    var s = GD.getState();
+    var keepRes = s.yearResults.slice();
+    /* 造 10 年压制全行业的评选数据 */
+    s.yearResults = [];
+    for (var i = 0; i < 10; i++) {
+      s.yearResults.push({ year: 1990 + i, awards: [{ id: 'goty', won: true, me: 39, them: 30 }] });
+    }
+    GD.UI.rebuild();
+    document.querySelector('[data-act="industry"]').click();
+    var box = document.querySelector('#industry .dom-box');
+    var out = {
+      box: !!box,
+      score: (document.querySelector('#industry .dom-score') || {}).textContent || '',
+      tier: (document.querySelector('#industry .dom-tier') || {}).textContent || '',
+      bar: ((document.querySelector('#industry .dom-bar i') || {}).style || {}).width || '',
+      meta: (document.querySelector('#industry .dom-meta') || {}).textContent || '',
+      next: (document.querySelector('#industry .dom-next') || {}).textContent || '',
+      engine: GD.Engine.dominance(s)
+    };
+    document.querySelector('#industry [data-act="close-panel"]').click();
+    s.yearResults = keepRes;
+    GD.UI.rebuild();
+    return out;
+  })()`);
+  check('行业面板有垄断度进度', domUI.box === true && /\d/.test(domUI.score),
+    domUI.score + ' / ' + domUI.tier);
+  check('垄断度显示档位名', domUI.tier.length > 1 && domUI.tier !== 'ui.0765', domUI.tier);
+  check('垄断度进度条按分数走', domUI.bar === '91%' || domUI.bar === '100%', domUI.bar);
+  check('垄断度显示压住行业几年', domUI.meta.indexOf('10') >= 0, domUI.meta);
+  check('垄断度算出具体分数', domUI.engine.score >= 90 && domUI.engine.led === 10,
+    domUI.engine.score + ' · ' + domUI.engine.led + '/' + domUI.engine.years);
   await sleep(120);
 
   /* ---------- 10.3 平台退市 ---------- */

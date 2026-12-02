@@ -277,6 +277,7 @@ function playOnce(seed, strat) {
     trace: trace,
     yearResults: s.yearResults,
     revSum: revSum, profitSum: profitSum,
+    dom: E.dominance(s),
     lastScore: s.history.length ? s.history[s.history.length - 1].total : 0
   };
 }
@@ -358,7 +359,7 @@ rows.forEach(function (r) {
     String(r.gear).padStart(4),
     String(r.staff).padStart(4),
     (r.stuck || '-').padStart(6)
-  ].join(' | '));
+  ].join(' | ') + '  ← 垄断 ' + (r.dom ? r.dom.score + ' (' + r.dom.led + '/' + r.dom.years + ')' : '-'));
 });
 
 console.log('\n=== 汇总（' + N + ' 局）===');
@@ -423,8 +424,13 @@ ERA_DEFS.forEach(function (e) {
 var fortyRate = traces.length ? fortyAll / traces.length : 0;
 console.log('  整体满分率 ' + (fortyRate * 100).toFixed(1) + '%');
 
-console.log('\n=== 机制断言 ===');
-var problems = [];
+var domScores = rows.map(function (r) { return r.dom ? r.dom.score : 0; });
+var domMax = rows.filter(function (r) { return r.dom && r.dom.tier === GD.BAL.domTiers.length - 1; }).length;
+console.log('\n=== 垄断度（终局）===');
+console.log('  中位 ' + med(domScores) + ' · 范围 ' + Math.min.apply(null, domScores) + '–' +
+  Math.max.apply(null, domScores) + ' · 拿满档 ' + domMax + '/' + rows.length);
+
+console.log('\n=== 机制断言 ===');var problems = [];
 function assert(name, cond, detail) {
   console.log('  ' + (cond ? '✓' : '✗') + ' ' + name + (detail ? '  → ' + detail : ''));
   if (!cond) problems.push(name);
@@ -454,6 +460,12 @@ assert('解锁按 1/2/3 部推进', unlockOk);
 assert('满分 40 是少数（≤10%）', fortyRate <= 0.10, (fortyRate * 100).toFixed(1) + '%');
 assert('绝大多数局能走到结局', rows.filter(function (r) { return r.ended === 'ending'; }).length >= rows.length * 0.9,
   rows.filter(function (r) { return r.ended === 'ending'; }).length + '/' + rows.length);
+/* 垄断度是后期唯一的追逐目标：
+ * 太难（谁都拿不到）或太易（人人都满档）都失去意义 */
+var domMed = med(domScores);
+assert('垄断度不好拿也不白送（中位 40–75）', domMed >= 40 && domMed <= 75, String(domMed));
+assert('垄断度满档不是默认结果', domMax <= Math.floor(rows.length * 0.34),
+  domMax + '/' + rows.length);
 
 if (problems.length) {
   console.log('\n⚠ ' + problems.length + ' 项不达标：' + problems.join(' / '));

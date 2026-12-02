@@ -3376,5 +3376,105 @@ function playOne(s, plan, choice) {
   ok('版本不符：拒绝载入', rejected === true);
 })();
 
+/* ---------- 垄断度（后期目标）与规模对品牌积累的影响 ---------- */
+(function () {
+  require('../js/engine.js');
+  var E = GD.Engine, BAL = GD.BAL;
+
+  function yearResult(me, them) {
+    return {
+      year: 1990,
+      awards: [{ id: 'goty', won: me >= them, me: me, them: them }]
+    };
+  }
+
+  /* 没有任何年度评选：0 分，档位 0 */
+  var s0 = E.newGame();
+  var d0 = E.dominance(s0);
+  ok('垄断度：没数据时是 0', d0.score === 0 && d0.tier === 0 && d0.years === 0);
+  ok('垄断度：没数据时给出第一个目标', d0.nextAt === BAL.domTiers[1], String(d0.nextAt));
+
+  /* 每年都压住行业最强 8 分：应该接近满档 */
+  var sWin = E.newGame();
+  for (var i = 0; i < 10; i++) sWin.yearResults.push(yearResult(36, 28));
+  var dWin = E.dominance(sWin);
+  ok('垄断度：连续压住全行业分数很高', dWin.score >= 90, String(dWin.score));
+  ok('垄断度：压住 10/10 年', dWin.led === 10 && dWin.years === 10,
+    dWin.led + '/' + dWin.years);
+  ok('垄断度：达到最高档', dWin.tier === BAL.domTiers.length - 1, String(dWin.tier));
+  ok('垄断度：满档后没有下一个目标', dWin.nextAt === null);
+
+  /* 每年都被行业压着：接近 0 */
+  var sLose = E.newGame();
+  for (var j = 0; j < 10; j++) sLose.yearResults.push(yearResult(24, 36));
+  var dLose = E.dominance(sLose);
+  ok('垄断度：一直被压着接近 0', dLose.score <= 5, String(dLose.score));
+  ok('垄断度：被压着时档位是最低', dLose.tier === 0, String(dLose.tier));
+
+  /* 一半一半：中间档 */
+  var sHalf = E.newGame();
+  for (var k = 0; k < 10; k++) sHalf.yearResults.push(yearResult(k < 5 ? 34 : 26, k < 5 ? 26 : 34));
+  var dHalf = E.dominance(sHalf);
+  ok('垄断度：对半开落在中间', dHalf.score > 25 && dHalf.score < 75, String(dHalf.score));
+  ok('垄断度：对半开压住 5 年', dHalf.led === 5, String(dHalf.led));
+
+  /* 只看最近 domWindow 年：早年辉煌要淡出 */
+  var sOld = E.newGame();
+  for (var m = 0; m < 30; m++) sOld.yearResults.push(yearResult(10, 10));
+  for (var n = 0; n < BAL.domWindow; n++) sOld.yearResults.push(yearResult(24, 36));
+  var dOld = E.dominance(sOld);
+  ok('垄断度：只统计最近 ' + BAL.domWindow + ' 年',
+    dOld.years === BAL.domWindow, String(dOld.years));
+  ok('垄断度：早年辉煌不顶用', dOld.score <= 5, String(dOld.score));
+
+  /* 分档函数单调 */
+  ok('垄断度：档位随分数单调',
+    E.dominantTier(0) === 0 && E.dominantTier(50) >= 2 && E.dominantTier(100) === BAL.domTiers.length - 1,
+    [E.dominantTier(0), E.dominantTier(50), E.dominantTier(100)].join('/'));
+
+  /* 结局：垄断度够高要给「全行业垄断」 */
+  var sEnd = E.newGame();
+  sEnd.history = [{ total: 34, genre: 'rpg', theme: 'fantasy' }];
+  for (var q = 0; q < 10; q++) sEnd.yearResults.push(yearResult(37, 27));
+  var end = E.ending(sEnd);
+  ok('结局：垄断度高时判为全行业垄断', end.title === '全行业垄断', end.title);
+  ok('结局：带上垄断度数据', end.dominance >= 90 && typeof end.dominanceTier === 'number',
+    String(end.dominance));
+
+  /* 老存档没有 yearResults：不能崩 */
+  var sLegacy = E.newGame();
+  sLegacy.yearResults = [];
+  var endLegacy = E.ending(sLegacy);
+  ok('结局：没有评选数据不崩', typeof endLegacy.title === 'string' && endLegacy.dominance === 0,
+    endLegacy.title);
+
+  /* 规模对粉丝的影响：小型 < 中型 < 大型 */
+  var fSmall = E.scaleFansMul('small'), fMid = E.scaleFansMul('mid'), fLarge = E.scaleFansMul('large');
+  ok('规模：小型攒粉丝更慢', fSmall < fMid, fSmall + ' < ' + fMid);
+  ok('规模：大型攒粉丝更快', fLarge > fMid, fLarge + ' > ' + fMid);
+  ok('规模：未知规模按 1 倍算', E.scaleFansMul('x') === 1 && E.scaleFansMul() === 1);
+
+  /* 真的结算一步：同样的销量，小型拿到的粉丝更少 */
+  function fansAfter(scaleId, copies) {
+    var st = E.newGame();
+    st.project = { scale: { id: scaleId, sales: 1, cost: 1, quality: 1 } };
+    st.sales = {
+      total: copies, sold: 0, revenue: 0, index: 0, adUsed: 0,
+      marketMul: 1, priceMul: 1, marketSpend: 0, marketUsed: {}, mktLog: [], log: [],
+      boost: 1, weeks: []
+    };
+    var before = st.fans || 0;
+    var real = Math.random;
+    Math.random = function () { return 0.5; };
+    try { E.settleWeek(st); } finally { Math.random = real; }
+    return st.fans - before;
+  }
+  var gSmall = fansAfter('small', 200000);
+  var gMid = fansAfter('mid', 200000);
+  var gLarge = fansAfter('large', 200000);
+  ok('规模：同样销量下大型粉丝最多', gLarge > gMid && gMid > gSmall,
+    [gSmall, gMid, gLarge].map(function (x) { return Math.round(x); }).join(' < '));
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);
