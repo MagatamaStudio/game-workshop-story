@@ -196,9 +196,9 @@
           UI.render();
         } else {
           GD.SFX.bad();
-          el.hint.textContent = bb.reason === 'poor' ? GD.I18N.T('ui.0007') + money(bb.cost) + GD.I18N.T('ui.0008')
+          setHint(bb.reason === 'poor' ? GD.I18N.T('ui.0007') + money(bb.cost) + GD.I18N.T('ui.0008')
             : bb.reason === 'not-lost' ? GD.I18N.T('ui.0009')
-              : GD.I18N.T('ui.0010');
+              : GD.I18N.T('ui.0010'));
         }
         return;
       }
@@ -322,7 +322,7 @@
             : pr.reason === 'too-new' ? GD.I18N.T('ui.0034')
               : pr.reason === 'phase' ? GD.I18N.T('ui.0035')
                 : GD.I18N.T('ui.0036');
-          el.hint.textContent = msg;
+          setHint(msg);
         }
         return;
       }
@@ -362,10 +362,10 @@
           UI.render();
         } else {
           GD.SFX.bad();
-          el.hint.textContent = tr.reason === 'poor' ? GD.I18N.T('ui.0007') + money(tr.cost) + GD.I18N.T('ui.0008')
+          setHint(tr.reason === 'poor' ? GD.I18N.T('ui.0007') + money(tr.cost) + GD.I18N.T('ui.0008')
             : tr.reason === 'done' ? GD.I18N.T('ui.0040')
               : tr.reason === 'max' ? GD.I18N.T('ui.0041')
-                : GD.I18N.T('ui.0042');
+                : GD.I18N.T('ui.0042'));
         }
         return;
       }
@@ -380,8 +380,8 @@
           UI.render();
         } else {
           GD.SFX.bad();
-          if (fr.reason === 'money') el.hint.textContent = GD.I18N.T('ui.0044') + money(fr.cost) + GD.I18N.T('ui.0033');
-          else if (fr.reason === 'last') el.hint.textContent = GD.I18N.T('ui.0045');
+          if (fr.reason === 'money') setHint(GD.I18N.T('ui.0044') + money(fr.cost) + GD.I18N.T('ui.0033'));
+          else if (fr.reason === 'last') setHint(GD.I18N.T('ui.0045'));
         }
         return;
       }
@@ -404,9 +404,9 @@
           if (hooks.onSave) hooks.onSave();
         } else {
           GD.SFX.bad();
-          el.hint.textContent = mr.reason === 'poor' ? GD.I18N.T('ui.0007') + money(mr.cost) + GD.I18N.T('ui.0008')
+          setHint(mr.reason === 'poor' ? GD.I18N.T('ui.0007') + money(mr.cost) + GD.I18N.T('ui.0008')
             : mr.reason === 'used' ? GD.I18N.T('ui.0050')
-              : GD.I18N.T('ui.0051');
+              : GD.I18N.T('ui.0051'));
         }
         return;
       }
@@ -418,6 +418,7 @@
           if (GD.I18N.applyDom) GD.I18N.applyDom();
           renderSettings();
           UI.rebuild();
+          if (UI.refreshTips) UI.refreshTips();   /* 底部 tip 立刻换成新语言 */
           if (hooks.onSave) hooks.onSave();
         });
         return;
@@ -611,7 +612,7 @@
           UI.render();
         } else {
           GD.SFX.bad();
-          el.hint.textContent = GD.I18N.T('ui.0074') + GD.CUSTOM.pickCost + GD.I18N.T('ui.0075');
+          setHint(GD.I18N.T('ui.0074') + GD.CUSTOM.pickCost + GD.I18N.T('ui.0075'));
         }
         return;
       }
@@ -704,14 +705,14 @@
       var act = t.getAttribute('data-act');
       if (act === 'go') {
         if (E.startProject(s, s.plan)) { GD.SFX.startProject(); }
-        else { GD.SFX.bad(); el.hint.textContent = GD.I18N.T('ui.0080'); }
+        else { GD.SFX.bad(); setHint(GD.I18N.T('ui.0080')); }
       } else if (act === 'next') {
         if (E.nextRound(s)) { GD.SFX.click(); }
       } else if (act === 'ad') {
         if (E.buyAd(s)) { GD.SFX.coin(); }
         else { GD.SFX.bad(); }
       } else if (act === 'rescue') {
-        if (E.rescue(s)) { GD.SFX.coin(); el.hint.textContent = GD.I18N.T('ui.0081'); }
+        if (E.rescue(s)) { GD.SFX.coin(); setHint(GD.I18N.T('ui.0081')); }
       } else if (act === 'skip') {
         if (s.phase === 'review') {
           s.review.revealed = 4;
@@ -936,6 +937,7 @@ UI.render = function () {
     ui.platSeenInit = 1;
 
     applyError();
+    updateTip();
     if (GD.Office) GD.Office.sync(s);
   };
 
@@ -984,6 +986,49 @@ UI.render = function () {
       el.hint.classList.remove('err');
     }
   }
+
+  /* ---------------- 底部 tips ----------------
+   * 内容在 js/tips.js（GD.TIPS），这里只负责轮播。
+   * 优先级：报错 > 上下文提示（刚设的几秒内）> tips。 */
+
+  var HINT_HOLD = 6000;    // 上下文提示压住 tips 的时长
+  var TIP_EVERY = 12000;   // 多久换下一条
+
+  function setHint(text) {
+    if (!el.hint) return;
+    el.hint.textContent = text || '';
+    el.hint.classList.remove('err');
+    ui.hintAt = Date.now();
+  }
+
+  function tipText(t) {
+    if (typeof t === 'string') return t;
+    if (!t) return '';
+    var cur = (GD.I18N && GD.I18N.current) ? GD.I18N.current() : 'zh';
+    return t[cur] || t.zh || '';
+  }
+
+  function updateTip() {
+    if (!el.hint || !GD.TIPS || !GD.TIPS.length) return;
+    if (el.hint.classList.contains('err')) return;                     // 报错优先
+    if (Date.now() - (ui.hintAt || 0) < HINT_HOLD) return;             // 刚给过提示
+    var now = Date.now();
+    if (ui.tipIdx == null) ui.tipIdx = 0;
+    if (now - (ui.tipAt || 0) > TIP_EVERY) {
+      ui.tipAt = now;
+      ui.tipIdx = (ui.tipIdx + 1) % GD.TIPS.length;
+    }
+    var txt = tipText(GD.TIPS[ui.tipIdx]);
+    /* 这里必须直接写 textContent：走 setHint 会把「刚给过提示」的时间戳一直刷新，
+     * tips 就永远轮不下去了。 */
+    if (el.hint.textContent !== txt) el.hint.textContent = txt;
+  }
+
+  /* 切语言后要立刻换掉当前这条 tip */
+  UI.refreshTips = function () {
+    ui.tipAt = 0;
+    updateTip();
+  };
 
   UI.showError = function (text) {
     ui.lastError = text || '';
@@ -1112,7 +1157,7 @@ UI.render = function () {
     });
     html += '</div></div>';
     el.stage.innerHTML = html;
-    el.hint.textContent = GD.I18N.T('ui.0123');
+    setHint(GD.I18N.T('ui.0123'));
   }
 
   function buildPlanning() {
@@ -1299,7 +1344,7 @@ UI.render = function () {
 
     html += '</div>';
     el.stage.innerHTML = html;
-    el.hint.textContent = GD.I18N.T('ui.0178');
+    setHint(GD.I18N.T('ui.0178'));
   }
 
   /* ---------------- 开发 ---------------- */
@@ -1340,7 +1385,7 @@ UI.render = function () {
       '<div class="bug-layer" id="bug-layer"></div>' +
       '<div class="devlog" id="devlog"></div>' +
       '</div>';
-    el.hint.textContent = GD.I18N.T('ui.0188');
+    setHint(GD.I18N.T('ui.0188'));
     ui.logCount = -1;
     ui.microUid = null;
     ui.bugs = null;
@@ -2371,7 +2416,7 @@ UI.render = function () {
       });
       html += '</div></div>';
       el.stage.innerHTML = html;
-      el.hint.textContent = GD.I18N.T('ui.0432');
+      setHint(GD.I18N.T('ui.0432'));
       return;
     }
 
@@ -2389,7 +2434,7 @@ UI.render = function () {
       '</div>' +
       GD.I18N.T('ui.0443') +
       '</div>';
-    el.hint.textContent = GD.I18N.T('ui.0444');
+    setHint(GD.I18N.T('ui.0444'));
   }
 
   /* ---------------- 结局 ---------------- */
@@ -2418,7 +2463,7 @@ UI.render = function () {
       GD.I18N.T('ui.0459') + GD.BAL.startYear + GD.I18N.T('ui.0460') + GD.BAL.ngTimeSpeed +
       GD.I18N.T('ui.0461') + GD.BAL.ngComboBonus + GD.I18N.T('ui.0462') +
       '</div>';
-    el.hint.textContent = GD.I18N.T('ui.0463');
+    setHint(GD.I18N.T('ui.0463'));
   }
 
   /* ---------------- 发售决策 ---------------- */
@@ -2463,7 +2508,7 @@ UI.render = function () {
       '</div>' +
       GD.I18N.T('ui.0477') +
       '</div>';
-    el.hint.textContent = GD.I18N.T('ui.0478');
+    setHint(GD.I18N.T('ui.0478'));
   }
 
   /* ---------------- 销售 ---------------- */
@@ -2512,7 +2557,7 @@ UI.render = function () {
       GD.I18N.T('ui.0485') + Math.round((GD.BAL.adBoost - 1) * 100) + '%</button></div>' +
       '<div class="mkt-inline" id="mkt-inline"></div>' +
       '</div>';
-    el.hint.textContent = GD.I18N.T('ui.0486');
+    setHint(GD.I18N.T('ui.0486'));
   }
 
   function updateSales() {
@@ -2594,7 +2639,7 @@ UI.render = function () {
         '</div>' : '') +
       GD.I18N.T('ui.0507') +
       '</div>';
-    el.hint.textContent = GD.I18N.T('ui.0508');
+    setHint(GD.I18N.T('ui.0508'));
   }
 
   /* ---------------- 办公室 ---------------- */

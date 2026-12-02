@@ -691,7 +691,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   padding: 9px 18px;
   border-top: 1px solid var(--line);
   font-size: 11.5px;
-  color: var(--dim2);
+  /* 底部现在是 tips 轮播，用 --dim 而不是 --dim2，否则压在白底上太浅 */
+  color: var(--dim);
   min-height: 36px;
   background: var(--hint-bg);
 }

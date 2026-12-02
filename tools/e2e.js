@@ -2040,6 +2040,42 @@ await sleep(150);
   })()`);
   check('恢复后引擎可正常推进', restored === 'ok', restored);
 
+  /* ---------- 12.5 底部 tips ---------- */
+  /* 上一步的异常注入留下了常驻报错（报错优先级高于 tips），先清掉 */
+  await evalJs(`GD.UI.showError('')`);
+  await sleep(300);
+  var tipsInfo = await evalJs(`({
+    n: Array.isArray(GD.TIPS) ? GD.TIPS.length : 0,
+    hasEl: !!document.getElementById('hint')
+  })`);
+  check('Tips 数据已载入', tipsInfo.hasEl === true && tipsInfo.n > 0, String(tipsInfo.n));
+
+  /* 上下文提示会压 tips 6 秒，等它过去 */
+  var tipShown = null;
+  for (var ti = 0; ti < 30 && !tipShown; ti++) {
+    await sleep(500);
+    tipShown = await evalJs(`(function () {
+      var t = (document.getElementById('hint') || {}).textContent || '';
+      var hit = GD.TIPS.some(function (x) {
+        return (typeof x === 'string' ? x : (x[GD.I18N.current()] || x.zh)) === t;
+      });
+      return hit ? t : null;
+    })()`);
+  }
+  check('底部会轮播 tips', !!tipShown, (tipShown || '(没出现)').slice(0, 30));
+
+  /* 报错必须压得住 tips */
+  await evalJs(`GD.UI.showError('注入的底部测试错误')`);
+  await sleep(7000);
+  var errKept = await evalJs(`({
+    err: document.getElementById('hint').classList.contains('err'),
+    text: document.getElementById('hint').textContent
+  })`);
+  check('报错不会被 tips 盖掉',
+    errKept.err === true && errKept.text.indexOf('底部测试错误') >= 0, errKept.text.slice(0, 30));
+  await evalJs(`GD.UI.showError('')`);
+  await sleep(200);
+
   /* ---------- 13. 设置页「重开」真的清档 ----------
    * 这条曾经是致命 bug：先 removeItem 再 location.reload()，
    * 而 beforeunload 会触发 save()，把刚删的进度原样写回去 → 点了等于没点。 */
