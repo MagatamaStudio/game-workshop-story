@@ -2062,7 +2062,30 @@ await sleep(150);
       return hit ? t : null;
     })()`);
   }
-  check('底部会轮播 tips', !!tipShown, (tipShown || '(没出现)').slice(0, 30));
+  check('底部会随机播放 tips', !!tipShown, (tipShown || '(没出现)').slice(0, 30));
+
+  /* 随机性：临时换成 5 条标记，连取 40 次不能是固定顺序，也不能连着重复 */
+  var tipRandom = await evalJs(`(function () {
+    var keep = GD.TIPS;
+    GD.TIPS = ['T1', 'T2', 'T3', 'T4', 'T5'];
+    var seq = [];
+    for (var i = 0; i < 40; i++) {
+      GD.UI.refreshTips();
+      GD.UI.render();
+      seq.push(document.getElementById('hint').textContent);
+    }
+    GD.TIPS = keep;
+    GD.UI.refreshTips();
+    GD.UI.render();
+    var uniq = {};
+    seq.forEach(function (x) { uniq[x] = 1; });
+    var rep = 0;
+    for (var j = 1; j < seq.length; j++) if (seq[j] === seq[j - 1]) rep++;
+    return { uniq: Object.keys(uniq).length, rep: rep, head: seq.slice(0, 8).join(' ') };
+  })()`);
+  check('tips 是随机调取的（不是固定顺序）',
+    tipRandom.uniq === 5 && tipRandom.rep === 0,
+    tipRandom.head + ' · 不同 ' + tipRandom.uniq + ' 条 · 相邻重复 ' + tipRandom.rep);
 
   /* 报错必须压得住 tips */
   await evalJs(`GD.UI.showError('注入的底部测试错误')`);

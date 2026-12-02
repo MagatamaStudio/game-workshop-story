@@ -988,7 +988,7 @@ UI.render = function () {
   }
 
   /* ---------------- 底部 tips ----------------
-   * 内容在 js/tips.js（GD.TIPS），这里只负责轮播。
+   * 内容在 js/tips.js（GD.TIPS），这里只负责随机播放。
    * 优先级：报错 > 上下文提示（刚设的几秒内）> tips。 */
 
   var HINT_HOLD = 6000;    // 上下文提示压住 tips 的时长
@@ -999,6 +999,14 @@ UI.render = function () {
     el.hint.textContent = text || '';
     el.hint.classList.remove('err');
     ui.hintAt = Date.now();
+  }
+
+  /* 随机挑一条，别和上一条重复（只有 1 条时就一直是它） */
+  function pickTipIndex(n, last) {
+    if (n <= 1) return 0;
+    var i = Math.floor(Math.random() * n);
+    if (i === last) i = (i + 1) % n;
+    return i;
   }
 
   function tipText(t) {
@@ -1013,14 +1021,17 @@ UI.render = function () {
     if (el.hint.classList.contains('err')) return;                     // 报错优先
     if (Date.now() - (ui.hintAt || 0) < HINT_HOLD) return;             // 刚给过提示
     var now = Date.now();
-    if (ui.tipIdx == null) ui.tipIdx = 0;
-    if (now - (ui.tipAt || 0) > TIP_EVERY) {
+    /* 第一次显示：随机挑一条；之后每 TIP_EVERY 再随机换 */
+    if (ui.tipIdx == null) {
+      ui.tipIdx = pickTipIndex(GD.TIPS.length, -1);
       ui.tipAt = now;
-      ui.tipIdx = (ui.tipIdx + 1) % GD.TIPS.length;
+    } else if (now - (ui.tipAt || 0) > TIP_EVERY) {
+      ui.tipAt = now;
+      ui.tipIdx = pickTipIndex(GD.TIPS.length, ui.tipIdx);
     }
     var txt = tipText(GD.TIPS[ui.tipIdx]);
     /* 这里必须直接写 textContent：走 setHint 会把「刚给过提示」的时间戳一直刷新，
-     * tips 就永远轮不下去了。 */
+     * tips 就永远换不下去了。 */
     if (el.hint.textContent !== txt) el.hint.textContent = txt;
   }
 
