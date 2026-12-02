@@ -3497,5 +3497,44 @@ function playOne(s, plan, choice) {
   ok('粉丝系数：空状态不崩', E.fanFactor(null) === 1 && E.fanFactor({}) === 1);
 })();
 
+/* ---------- 底部 tips 数据 ---------- */
+(function () {
+  require('../js/tips.js');
+  var tips = GD.TIPS;
+  var LANGS = ['zh', 'en', 'ja', 'ru'];
+  var CJK = /[\u4e00-\u9fff]/;
+
+  ok('tips：有内容', Array.isArray(tips) && tips.length > 0, String(tips && tips.length));
+
+  var missing = [], leakZh = [], sameAsZh = [];
+  tips.forEach(function (t, i) {
+    if (typeof t === 'string') {
+      if (!t.trim()) missing.push('#' + (i + 1) + ' 空字符串');
+      return;
+    }
+    LANGS.forEach(function (l) {
+      if (!t[l] || !String(t[l]).trim()) missing.push('#' + (i + 1) + ' 缺 ' + l);
+    });
+    ['en', 'ru'].forEach(function (l) {
+      if (t[l] && CJK.test(t[l])) leakZh.push('#' + (i + 1) + ' ' + l);
+    });
+    if (t.ja && t.ja === t.zh) sameAsZh.push('#' + (i + 1));
+  });
+
+  ok('tips：每条四语言齐全', missing.length === 0, missing.slice(0, 5).join(', '));
+  ok('tips：英俄里没有中文', leakZh.length === 0, leakZh.slice(0, 5).join(', '));
+  ok('tips：日文不是直接抄中文', sameAsZh.length === 0, sameAsZh.slice(0, 5).join(', '));
+
+  /* 每条都要能取出文案（跑一遍引擎侧的取值规则） */
+  function pick(t, lang) {
+    if (typeof t === 'string') return t;
+    return t[lang] || t.zh || '';
+  }
+  ok('tips：四语言都能取到非空文案',
+    tips.every(function (t) {
+      return LANGS.every(function (l) { return !!String(pick(t, l)).trim(); });
+    }));
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

@@ -97,3 +97,55 @@ if (failed) {
   process.exit(1);
 }
 console.log('\n✓ 四语言 ' + base.length + ' 条 key 完全一致，没有漏翻、没有空值');
+
+/* ============================================================
+ * 底部 tips（js/tips.js）也要四语言齐全
+ * ============================================================ */
+(function checkTips() {
+  const tipsPath = path.join(ROOT, 'js', 'tips.js');
+  if (!fs.existsSync(tipsPath)) return;
+
+  const prevWindow = global.window;
+  global.window = global;
+  global.GD = global.GD || {};
+  let tips = [];
+  try {
+    delete require.cache[require.resolve(tipsPath)];
+    require(tipsPath);
+    tips = (global.GD && global.GD.TIPS) || [];
+  } catch (e) {
+    console.error('\n✗ js/tips.js 载入失败：' + e.message);
+    process.exitCode = 1;
+    return;
+  } finally {
+    global.window = prevWindow;
+  }
+
+  const CJK = /[\u4e00-\u9fff]/;
+  const LANGS = ['zh', 'en', 'ja', 'ru'];
+  const problems = [];
+
+  tips.forEach(function (t, i) {
+    const tag = '#' + (i + 1) + '「' + String((typeof t === 'string' ? t : t.zh) || '').slice(0, 16) + '」';
+    if (typeof t === 'string') {
+      if (!t.trim()) problems.push(tag + ' 是空字符串');
+      return;
+    }
+    LANGS.forEach(function (l) {
+      if (!t[l] || !String(t[l]).trim()) problems.push(tag + ' 缺 ' + l);
+    });
+    ['en', 'ru'].forEach(function (l) {
+      if (t[l] && CJK.test(t[l])) problems.push(tag + ' ' + l + ' 里还有中文');
+    });
+    if (t.ja && t.ja === t.zh) problems.push(tag + ' ja 和 zh 一模一样');
+  });
+
+  if (problems.length) {
+    console.error('\n✗ js/tips.js 有 ' + problems.length + ' 处问题：');
+    problems.slice(0, 12).forEach(function (p) { console.error('   ' + p); });
+    if (problems.length > 12) console.error('   …还有 ' + (problems.length - 12) + ' 处');
+    process.exitCode = 1;
+    return;
+  }
+  console.log('✓ tips ' + tips.length + ' 条，四语言齐全');
+})();
