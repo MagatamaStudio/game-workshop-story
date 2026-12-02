@@ -348,7 +348,10 @@ function playOne(s, plan, choice) {
 
   var m0 = s2.money;
   var o2 = E.releaseOptions(s2);
-  ok('压货要付仓储费', o2.hold.cost === Math.round(o2.hold.days * GD.BAL.storagePerDay));
+  ok('压货要付仓储费', o2.hold.cost === Math.round(o2.hold.days * o2.hold.perDay),
+    o2.hold.cost + ' vs ' + Math.round(o2.hold.days * o2.hold.perDay));
+  ok('压货日费不低于最低日费', o2.hold.perDay >= GD.BAL.storagePerDay,
+    String(o2.hold.perDay));
   ok('压货成功', E.confirmRelease(s2, 'hold') === true);
   ok('压货推进了日期', s2.day === 100 + o2.hold.days, 'day=' + s2.day);
   ok('压货扣了钱', s2.money === m0 - o2.hold.cost);
@@ -3534,6 +3537,82 @@ function playOne(s, plan, choice) {
     tips.every(function (t) {
       return LANGS.every(function (l) { return !!String(pick(t, l)).trim(); });
     }));
+})();
+
+/* ---------- 压货成本按项目成本比例 ---------- */
+(function () {
+  require('../js/engine.js');
+  var E = GD.Engine, BAL = GD.BAL;
+
+  function perDayFor(cost) {
+    var s = E.newGame();
+    s.day = 100;
+    s.project = { cost: cost };
+    return E.releaseOptions(s).hold.perDay;
+  }
+
+  ok('仓储：小项目按最低日费收', perDayFor(100000) === BAL.storagePerDay,
+    String(perDayFor(100000)));
+  ok('仓储：大项目按比例收（高于最低日费）', perDayFor(10000000) > BAL.storagePerDay,
+    String(perDayFor(10000000)));
+  ok('仓储：成本越高日费越高', perDayFor(20000000) > perDayFor(5000000),
+    perDayFor(5000000) + ' → ' + perDayFor(20000000));
+
+  /* 关键：等待成本不能是固定上限 —— 否则后期拖档期等于免费 */
+  var cheapHold = (function () {
+    var s = E.newGame(); s.day = 100; s.project = { cost: 1000000 };
+    return E.releaseOptions(s).hold.cost;
+  })();
+  var richHold = (function () {
+    var s = E.newGame(); s.day = 100; s.project = { cost: 20000000 };
+    return E.releaseOptions(s).hold.cost;
+  })();
+  ok('仓储：等待成本随项目变大（不再是固定封顶）', richHold > cheapHold * 5,
+    (cheapHold / 1e4).toFixed(0) + ' 万 → ' + (richHold / 1e4).toFixed(0) + ' 万');
+
+  /* 等满一年最贵，但相对收入不会夸张到离谱（控制在项目成本的 1 倍以内） */
+  var s = E.newGame();
+  s.day = 100;
+  s.project = { cost: 5000000 };
+  var o = E.releaseOptions(s);
+  ok('仓储：单次压货不超过项目成本的一半',
+    o.hold.cost <= 5000000 * 0.5, Math.round(o.hold.cost / 1e4) + ' 万 / 500 万');
+})();
+
+/* ---------- 压货掉热度 ---------- */
+(function () {
+  require('../js/engine.js');
+  var E = GD.Engine, BAL = GD.BAL;
+
+  ok('热度：等一下几乎无损', E.holdHeat(0) === 1 && E.holdHeat(10) > 0.97,
+    E.holdHeat(10).toFixed(3));
+  ok('热度：等得越久掉得越多', E.holdHeat(100) < E.holdHeat(50), 
+    E.holdHeat(50).toFixed(3) + ' > ' + E.holdHeat(100).toFixed(3));
+  ok('热度：有衰减上限', E.holdHeat(9999) === 1 - BAL.holdDecayMax,
+    E.holdHeat(9999).toFixed(3));
+
+  /* 实际倍率 = 1 + (原倍率-1) × 热度 */
+  ok('热度：实际倍率会被打折', E.holdMult(100, 1.40) < 1.40 && E.holdMult(100, 1.40) > 1.0,
+    E.holdMult(100, 1.40).toFixed(3));
+  ok('热度：普通档期（×1）不受影响', E.holdMult(200, 1) === 1);
+  ok('热度：等越久到手倍率越低', E.holdMult(200, 1.40) < E.holdMult(50, 1.40),
+    E.holdMult(50, 1.40).toFixed(3) + ' → ' + E.holdMult(200, 1.40).toFixed(3));
+
+  /* 压货后 s.release 记的是打折倍率，不是原始倍率 */
+  var s = E.newGame();
+  s.phase = 'release';
+  s.day = 100;
+  s.review = { total: 30, scores: [7, 7, 8, 8], revealed: 4, totalShown: true };
+  s.project = { quality: 40, cost: 1000000 };
+  s.money = 1e8;
+  var o = E.releaseOptions(s);
+  ok('压货：选项里带打折倍率', typeof o.hold.effMult === 'number' &&
+    o.hold.effMult <= o.hold.mult, o.hold.effMult.toFixed(3) + ' vs ' + o.hold.mult.toFixed(2));
+  E.confirmRelease(s, 'hold');
+  ok('压货：发售记录用打折倍率', Math.abs(s.release.mult - o.hold.effMult) < 1e-9,
+    s.release.mult.toFixed(3));
+  ok('压货：同时记下原始倍率备用', s.release.baseMult === o.hold.mult,
+    String(s.release.baseMult));
 })();
 
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');

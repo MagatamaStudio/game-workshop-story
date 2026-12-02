@@ -2153,9 +2153,35 @@
     return best;
   };
 
+  /* 压货一天要花多少钱：按项目成本比例收，但不少于最低日费。
+   * 早年的小项目仍然只花几百块，后期的千万级制作则要真的掂量一下。 */
+  E.storagePerDay = function (s) {
+    var base = (BAL && BAL.storagePerDay) || 0;
+    var pct = (BAL && BAL.storagePctPerDay) || 0;
+    var cost = (s && s.project && s.project.cost) || 0;
+    return Math.max(base, Math.round(cost * pct));
+  };
+
+  /* 压货会掉热度：等待越久，档期倍率带来的那份收益越不完整。
+   * 返回 1 = 没损失，0.5 = 亏掉一半的档期收益。 */
+  E.holdHeat = function (days) {
+    var per = (BAL && BAL.holdDecayPerDay) || 0;
+    var max = (BAL && BAL.holdDecayMax) || 0;
+    var loss = Math.min(max, Math.max(0, (days || 0)) * per);
+    return 1 - loss;
+  };
+
+  /* 把档期倍率按热度折算成实际倍率 */
+  E.holdMult = function (days, mult) {
+    var heat = E.holdHeat(days);
+    return 1 + ((mult || 1) - 1) * heat;
+  };
+
   E.releaseOptions = function (s) {
     var nowW = E.windowAt(s.day);
     var nx = E.nextWindow(s.day);
+    var perDay = E.storagePerDay(s);
+    var heat = E.holdHeat(nx.days);
     return {
       day: s.day,
       date: E.dateString(s.day),
@@ -2168,9 +2194,13 @@
       hold: {
         id: nx.win.id,
       mult: nx.win.mult,
+        /* 压久了热度会凉，真正到手的倍率是打折后的 */
+        effMult: E.holdMult(nx.days, nx.win.mult),
+        heat: heat,
         name: nx.win.name,
         days: nx.days,
-        cost: Math.round(nx.days * BAL.storagePerDay)
+        perDay: perDay,
+        cost: Math.round(nx.days * perDay)
       }
     };
   };
@@ -2210,7 +2240,11 @@
       if (s.money < opts.hold.cost) return false;
       s.money -= opts.hold.cost;
       s.day += opts.hold.days;
-      s.release = { id: opts.hold.id || null, mult: opts.hold.mult, name: opts.hold.name, days: opts.hold.days, cost: opts.hold.cost };
+      /* 压得越久热度掉得越多，到手的是打折后的倍率 */
+      s.release = {
+        id: opts.hold.id || null, mult: opts.hold.effMult, baseMult: opts.hold.mult,
+        heat: opts.hold.heat, name: opts.hold.name, days: opts.hold.days, cost: opts.hold.cost
+      };
     } else {
       s.release = { id: opts.now.id || null, mult: opts.now.mult, name: opts.now.name, days: 0, cost: 0 };
     }

@@ -231,7 +231,23 @@ function playOnce(seed, strat) {
       if (!done) { stuck = 'event'; break; }
       continue;
     }
-    if (s.phase === 'release') { E.confirmRelease(s, 'now'); continue; }
+    if (s.phase === 'release') {
+      /* 会算账的玩家：比较「立刻发」和「压到下个档期」的净收益。
+       * 只差仓储和档期倍率，用预估销量当基准即可。
+       * strat.hold=false 时保持旧行为（永远立刻发），方便和历史数据对比。 */
+      var pickNow = 'now';
+      if (strat && strat.hold !== false) {
+        var ro = E.releaseOptions(s);
+        var estNow = E.estimateSales(s, ro.now.mult);
+        var estHold = E.estimateSales(s, ro.hold.effMult);
+        /* estimateSales 已经把 mult 乘进去了，所以直接比中值，再扣仓储 */
+        if (s.money >= ro.hold.cost && estHold.mid - ro.hold.cost > estNow.mid) {
+          pickNow = 'hold';
+        }
+      }
+      E.confirmRelease(s, pickNow);
+      continue;
+    }
     /* 销售期：钱多就做几个宣发（模拟「会做宣发的玩家」） */
     if (s.phase === 'sales' && s.sales) {
       if (!s.sales.mktDone) {

@@ -2486,7 +2486,8 @@ UI.render = function () {
     var nowCol = E.collisionAt(s, s.day);
     var holdCol = E.collisionAt(s, s.day + Math.round(o.hold.days));
     var nowEst = E.estimateSales(s, o.now.mult * nowCol.mult);
-    var holdEst = E.estimateSales(s, o.hold.mult * holdCol.mult);
+    /* 压货到手的是打了热度折扣的倍率 */
+    var holdEst = E.estimateSales(s, o.hold.effMult * holdCol.mult);
 
     function clashLine(c) {
       if (!c.rival) return GD.I18N.T('ui.0464');
@@ -2511,8 +2512,12 @@ UI.render = function () {
       '</button>' +
       '<button class="rel-card" data-act="release-hold"' + (canHold ? '' : ' disabled') + '>' +
       GD.I18N.T('ui.0473') + esc(o.hold.name) + '</div>' +
-      '<div class="rel-win good">×' + o.hold.mult.toFixed(2) + GD.I18N.T('ui.0474') + Math.round(o.hold.days) + GD.I18N.T('ui.0475') +
+      '<div class="rel-win good">×' + o.hold.effMult.toFixed(2) + GD.I18N.T('ui.0474') + Math.round(o.hold.days) + GD.I18N.T('ui.0475') +
       GD.I18N.T('ui.0476') + money(o.hold.cost) + '</div>' +
+      (o.hold.heat < 0.999
+        ? '<div class="rel-heat">' + GD.I18N.T('ui.0790') + Math.round(o.hold.heat * 100) +
+          GD.I18N.T('ui.0791') + o.hold.mult.toFixed(2) + '</div>'
+        : '') +
       GD.I18N.T('ui.0471') + num(holdEst.low) + ' – ' + num(holdEst.high) + GD.I18N.T('ui.0472') +
       clashLine(holdCol) +
       '</button>' +
