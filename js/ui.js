@@ -1446,10 +1446,43 @@ UI.render = function () {
     syncBugBar();
   }
 
-  /* bug 只能放在「真的看得见、也点得到」的地方。
-   * 开发卡片可能比视口高（日志一长就滚下去了），底部还有提示条压着，
-   * 再加上弹窗遮罩——放到这些地方玩家点不到，看着却像是有 bug。
-   * 返回相对 layer 的可用区域；挤不下就返回 null，这一轮先不冒。 */
+  /* 可交互的东西：虫子绝不能压在这些上面，否则玩家瞄准虫子时
+   * 会误触限时抉择、档位按钮这类一点就生效的控件。 */
+  var BUG_AVOID = 'button,a,input,select,textarea,' +
+    '[data-act],[data-mode],[data-micro],[data-plan],.micro,.modes .chip';
+
+  /* 虫子正下方压着的是不是可交互元素。
+   * 虫子本身 z-index 最高，所以 elementsFromPoint 里跳过自己看下一个。 */
+  function bugUnderUnsafe(node, x, y) {
+    var stack = document.elementsFromPoint(x, y);
+    for (var i = 0; i < stack.length; i++) {
+      var el = stack[i];
+      if (!el || el === node || (el.closest && el.closest('.bug'))) continue;
+      if (!el.closest) return false;
+      return !!el.closest(BUG_AVOID);
+    }
+    return true;   /* 底下什么都没有（跑到卡片外了），按不安全处理 */
+  }
+
+  /* 虫子的中心 + 四个内缩角都要落在安全位置才算数 */
+  function bugSpotSafe(node, r) {
+    var w = r.width, h = r.height;
+    var pts = [
+      [r.left + w / 2, r.top + h / 2],
+      [r.left + w * 0.22, r.top + h * 0.22],
+      [r.left + w * 0.78, r.top + h * 0.22],
+      [r.left + w * 0.22, r.top + h * 0.78],
+      [r.left + w * 0.78, r.top + h * 0.78]
+    ];
+    for (var i = 0; i < pts.length; i++) {
+      if (bugUnderUnsafe(node, pts[i][0], pts[i][1])) return false;
+    }
+    return true;
+  }
+
+  /* 虫子的活动范围：卡片 ∩ 视口 ∩ 底部提示条上方，
+   * 并且优先收在「开发日志右侧」——那块基本是空白，
+   * 左半边留给日志文字，虫子在那儿不挡阅读、也不挨着按钮。 */
   function bugSpawnBox(layer, size) {
     var lr = layer.getBoundingClientRect();
     var vw = window.innerWidth || document.documentElement.clientWidth;
@@ -1457,20 +1490,41 @@ UI.render = function () {
     var foot = document.querySelector('footer.hint');
     var fr = foot ? foot.getBoundingClientRect() : null;
 
-    var left = Math.max(lr.left, 0);
-    var right = Math.min(lr.right, vw);
-    var top = Math.max(lr.top, 0);
-    var bottom = Math.min(lr.bottom, vh, fr ? fr.top : vh);
+    var topLimit = Math.max(lr.top, 0);
+    var bottomLimit = Math.min(lr.bottom, vh, fr ? fr.top : vh);
+    var leftLimit = Math.max(lr.left, 0);
+    var rightLimit = Math.min(lr.right, vw);
+    if (rightLimit - leftLimit < size + 10 || bottomLimit - topLimit < size + 10) return null;
 
-    var w = right - left;
-    var h = bottom - top;
-    if (w < size + 8 || h < size + 8) return null;
-    return { x: left - lr.left, y: top - lr.top, w: w, h: h };
+    /* 竖向：优先日志那一带；日志还没渲染出来就退回下半个卡片 */
+    var top = topLimit, bottom = bottomLimit;
+    var log = byId('devlog');
+    if (log) {
+      var lg = log.getBoundingClientRect();
+      var t = Math.max(lg.top, topLimit);
+      var b = Math.min(lg.bottom, bottomLimit);
+      if (b - t >= size + 10) { top = t; bottom = b; }
+    }
+    if (bottom - top < size + 10) {
+      top = topLimit + (bottomLimit - topLimit) * 0.55;
+      bottom = bottomLimit;
+    }
+    if (bottom - top < size + 10) return null;
+
+    /* 横向：只占右边一条，宽度不超过卡片的三分之一（手机上也够放） */
+    var span = rightLimit - leftLimit;
+    var bandW = Math.min(Math.max(size + 14, span * 0.34), span);
+    var left = rightLimit - bandW;
+
+    return { x: left - lr.left, y: top - lr.top, w: bandW, h: bottom - top };
   }
 
-  /* 放好之后自检一次：拿不准就换位置，实在放不下就这轮不冒。
-   * 这样「看得见的 bug 一定点得到」，不依赖百分比碰运气。 */
-  function placeBug(node, layer, size) {
+  /* 在安全区里放一只：放好就自检，压到按钮或文字外就换位置。
+   * 试满还不行就这轮不冒（宁可没有，也不给一个点了会误触的虫子）。 */
+  function placeBug(node, layer) {
+    /* 尺寸自己量：手机上普通虫是 38px、顽固虫 40px，别写死。
+     * offsetWidth 是布局尺寸，不受进场动画的 scale 影响。 */
+    var size = Math.max(node.offsetWidth || 0, node.offsetHeight || 0) || 34;
     var box = bugSpawnBox(layer, size);
     if (!box) return false;
     var pad = 4;
@@ -1478,20 +1532,14 @@ UI.render = function () {
     var maxY = box.h - size - pad * 2;
     if (maxX < 0 || maxY < 0) return false;
 
-    /* 优先放在卡片下半区（开发日志那一带），别挡住档位和小决定按钮；
-     * 但下半区装不下时就退回整块可用区域。 */
-    var yFrom = box.h * 0.30;
-    var ySpan = maxY - yFrom;
-    if (ySpan < 8) { yFrom = 0; ySpan = maxY; }
-
-    for (var attempt = 0; attempt < 14; attempt++) {
+    for (var attempt = 0; attempt < 20; attempt++) {
       var x = box.x + pad + Math.random() * maxX;
-      var y = box.y + pad + yFrom + Math.random() * ySpan;
+      var y = box.y + pad + Math.random() * maxY;
       node.style.left = x.toFixed(1) + 'px';
       node.style.top = y.toFixed(1) + 'px';
       var r = node.getBoundingClientRect();
       var hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      if (hit === node) return true;
+      if (hit === node && bugSpotSafe(node, r)) return true;
     }
     return false;
   }
@@ -1511,6 +1559,28 @@ UI.render = function () {
     }
 
     var pr = s.project.progress;
+
+    /* 版面变了（小决定弹出、日志行数变化）会让绝对定位的虫子
+     * 落到按钮上面去，所以变了就重新验一遍位置。 */
+    var logEl = byId('devlog');
+    var sig = (s.micro ? 'm' : '-') + '|' + (logEl ? Math.round(logEl.getBoundingClientRect().height) : 0) +
+      '|' + Math.round(layer.getBoundingClientRect().height) +
+      '|' + Math.round(window.innerHeight) + '|' + Math.round(window.innerWidth);
+    if (b.sig !== sig) {
+      b.sig = sig;
+      for (var vi = b.list.length - 1; vi >= 0; vi--) {
+        var vb = b.list[vi];
+        if (!vb.el || !vb.el.parentNode) { b.list.splice(vi, 1); continue; }
+        if (bugSpotSafe(vb.el, vb.el.getBoundingClientRect())) continue;
+        /* 挪到安全位置；挪不动就收回，绝不留一个会误触的虫子 */
+        if (!placeBug(vb.el, layer)) {
+          vb.el.remove();
+          b.list.splice(vi, 1);
+          E.escapeBug(s);
+        }
+      }
+    }
+
     if (pr > 0.03 && pr < 0.97 && b.list.length < (c.maxAlive || 3) && now >= b.next) {
       b.next = now + c.everyMin + Math.random() * Math.max(0, (c.everyMax || c.everyMin) - c.everyMin);
       b.uid++;
@@ -1522,7 +1592,7 @@ UI.render = function () {
       node.setAttribute('aria-label', GD.I18N.T(roll.tough ? 'ui.0725' : 'ui.0723'));
       /* 虫身由 CSS 画（见 .bug::before），不依赖 emoji 字体 */
       layer.appendChild(node);
-      if (placeBug(node, layer, roll.tough ? 40 : 34)) {
+      if (placeBug(node, layer)) {
         b.list.push({ uid: b.uid, el: node, hp: roll.hp, worth: roll.worth,
           die: now + (c.life || 5) });
       } else {

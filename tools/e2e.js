@@ -1259,6 +1259,49 @@ await sleep(150);
     bugHittable ? bugHittable.map(function (x) {
       return '(' + x.x + ',' + x.y + ')' + (x.ok ? '✓' : '✗' + x.tag);
     }).join(' ') : '(没等到 bug)');
+
+  /* 虫子不能压在按钮上（玩家瞄准虫子时会误触限时抉择），并且要待在日志右侧那条空带里。 */
+  var bugSafe = null;
+  for (var bs = 0; bs < 40 && !bugSafe; bs++) {
+    await sleep(300);
+    bugSafe = await evalJs(`(function () {
+      var layer = document.getElementById("bug-layer");
+      var log = document.getElementById("devlog");
+      if (!layer || !log) return null;
+      var lr = layer.getBoundingClientRect();
+      var bugs = [].slice.call(layer.querySelectorAll(".bug"));
+      if (!bugs.length) return null;
+      var AVOID = "button,a,input,select,textarea,[data-act],[data-mode],[data-micro],[data-plan],.micro";
+      var out = [];
+      bugs.forEach(function (b) {
+        var r = b.getBoundingClientRect();
+        if (r.width < 8) return;
+        var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        var st = document.elementsFromPoint(cx, cy);
+        var under = null;
+        for (var i = 0; i < st.length; i++) {
+          if (st[i] === b || (st[i].closest && st[i].closest(".bug"))) continue;
+          under = st[i]; break;
+        }
+        out.push({
+          x: Math.round(cx), y: Math.round(cy),
+          overButton: !!(under && under.closest && under.closest(AVOID)),
+          rightSide: cx >= lr.left + lr.width * 0.5,
+          underTag: under ? under.tagName.toLowerCase() : null
+        });
+      });
+      return out.length ? out : null;
+    })()`);
+  }
+  check("虫子不会压在按钮上（不会误触限时抉择）",
+    !!bugSafe && bugSafe.every(function (b) { return b.overButton === false; }),
+    bugSafe ? bugSafe.map(function (b) {
+      return "(" + b.x + "," + b.y + ")" + (b.overButton ? "✗压着" + b.underTag : "✓");
+    }).join(" ") : "(没等到 bug)");
+  check("虫子只在日志右侧",
+    !!bugSafe && bugSafe.every(function (b) { return b.rightSide === true; }),
+    bugSafe ? bugSafe.map(function (b) { return b.x; }).join(",") : "(没等到 bug)");
+
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   await sleep(400);
 
@@ -1312,6 +1355,48 @@ await sleep(150);
     var microAfter = await evalJs(`({ hidden: document.querySelector('#micro').hidden })`);
     check('小决定可以处理', microAfter.hidden === true);
   }
+
+  /* 小决定弹出会改变版面，虫子必须让开 */
+  var microMove = await evalJs(`(function () {
+    var layer = document.getElementById("bug-layer");
+    var before = [].slice.call(layer.querySelectorAll(".bug"))
+      .map(function (b) { var r = b.getBoundingClientRect(); return Math.round(r.left) + "," + Math.round(r.top); });
+    if (!before.length) return null;
+    var s = GD.getState();
+    window.__savedMicro = s.micro || null;
+    s.micro = { uid: (s.microUid = (s.microUid || 0) + 1), item: GD.MICRO[0], ttl: GD.BAL.microTtl };
+    GD.UI.render();
+    return { before: before.join(" ") };
+  })()`);
+  await sleep(700);
+  var microAfter = await evalJs(`(function () {
+    var layer = document.getElementById("bug-layer");
+    var AVOID = "button,a,input,select,textarea,[data-act],[data-mode],[data-micro],[data-plan],.micro";
+    var bugs = [].slice.call(layer.querySelectorAll(".bug"));
+    var over = 0, after = [];
+    bugs.forEach(function (b) {
+      var r = b.getBoundingClientRect();
+      after.push(Math.round(r.left) + "," + Math.round(r.top));
+      var st = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      for (var i = 0; i < st.length; i++) {
+        if (st[i] === b || (st[i].closest && st[i].closest(".bug"))) continue;
+        if (st[i].closest && st[i].closest(AVOID)) over++;
+        break;
+      }
+    });
+    return { after: after.join(" "), left: bugs.length, over: over };
+  })()`);
+  check("小决定弹出后虫子会让开按钮",
+    microMove === null || microAfter.over === 0,
+    microMove ? (microMove.before + " → " + (microAfter.after || "(已收回)") + " · 压按钮 " + microAfter.over)
+              : "(当时场上没有虫子)");
+  /* 恢复注入前的状态，别影响后面的用例 */
+  await evalJs(`(function () {
+    var s = GD.getState();
+    s.micro = (window.__savedMicro || null);
+    delete window.__savedMicro;
+    GD.UI.render();
+  })()`);
 
   /* ---------- 5. 事件 ---------- */
   await evalJs(`(() => { const s = GD.getState(); s.project.progress = 0.31; })()`);
