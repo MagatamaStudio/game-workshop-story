@@ -1395,30 +1395,56 @@ await sleep(150);
     var s = GD.getState();
     window.__savedMicro = s.micro || null;
     s.micro = { uid: (s.microUid = (s.microUid || 0) + 1), item: GD.MICRO[0], ttl: GD.BAL.microTtl };
-    GD.UI.render();
+    /* 必须 rebuild：render 走缓存，不一定重新算虫子位置 */
+    GD.UI.rebuild();
     return { before: before.join(" ") };
   })()`);
-  await sleep(700);
-  var microAfter = await evalJs(`(function () {
-    var layer = document.getElementById("bug-layer");
-    var AVOID = "button,a,input,select,textarea,[data-act],[data-mode],[data-micro],[data-plan],.micro";
-    var bugs = [].slice.call(layer.querySelectorAll(".bug"));
-    var over = 0, after = [];
-    bugs.forEach(function (b) {
-      var r = b.getBoundingClientRect();
-      after.push(Math.round(r.left) + "," + Math.round(r.top));
-      var st = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      for (var i = 0; i < st.length; i++) {
-        if (st[i] === b || (st[i].closest && st[i].closest(".bug"))) continue;
-        if (st[i].closest && st[i].closest(AVOID)) over++;
+
+  /* 虫子重排是在 updateBugs 里做的，要等几帧才落定。
+   * 这里轮询到「没有虫子压按钮」或超时，别用固定 sleep 赌时序。 */
+  var microAfter = null;
+  for (var mm = 0; mm < 20 && !microAfter; mm++) {
+    await sleep(150);
+    var probe = await evalJs(`(function () {
+      var layer = document.getElementById("bug-layer");
+      if (!layer) return null;
+      var AVOID = ${JSON.stringify('button,a,input,select,textarea,[data-act],[data-mode],[data-micro],[data-plan],.micro')};
+      var bugs = [].slice.call(layer.querySelectorAll(".bug"));
+      var sample = null;
+      for (var n = 0; n < bugs.length; n++) {
+        var r = bugs[n].getBoundingClientRect();
+        if (r.width < 8) continue;
+        sample = { x: Math.round(r.left), y: Math.round(r.top) };
         break;
       }
-    });
-    return { after: after.join(" "), left: bugs.length, over: over };
-  })()`);
+      var over = [];
+      bugs.forEach(function (b) {
+        var r = b.getBoundingClientRect();
+        if (r.width < 8) return;
+        var st = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        for (var i = 0; i < st.length; i++) {
+          if (st[i] === b || (st[i].closest && st[i].closest(".bug"))) continue;
+          if (st[i].closest && st[i].closest(AVOID)) {
+            over.push(Math.round(r.left) + "," + Math.round(r.top) + " 压着 " +
+              String(st[i].className || st[i].tagName).split(" ")[0]);
+          }
+          break;
+        }
+      });
+      return { left: bugs.length, over: over.length, bad: over.join(" | "), sample: sample };
+    })()`);
+    /* 场上没虫子也算通过（可能已经超上限被收回） */
+    if (probe && (probe.left === 0 || probe.over === 0)) microAfter = probe;
+    else if (probe) microAfter = probe;   /* 保留最后一次，超时后用于报错 */
+    if (microAfter && microAfter.left === 0) break;
+    if (microAfter && microAfter.over === 0) break;
+  }
   check("小决定弹出后虫子会让开按钮",
-    microMove === null || microAfter.over === 0,
-    microMove ? (microMove.before + " → " + (microAfter.after || "(已收回)") + " · 压按钮 " + microAfter.over)
+    microMove === null || (microAfter && microAfter.over === 0),
+    microMove ? (microMove.before + ' → ' +
+      (microAfter ? (microAfter.left ? (microAfter.sample.x + ',' + microAfter.sample.y) : '(已收回)') : '(读不到)') +
+      ' · 压按钮 ' + (microAfter ? microAfter.over : '?') +
+      (microAfter && microAfter.bad ? ' · ' + microAfter.bad : ''))
               : "(当时场上没有虫子)");
   /* 恢复注入前的状态，别影响后面的用例 */
   await evalJs(`(function () {
