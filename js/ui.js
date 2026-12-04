@@ -1208,11 +1208,13 @@ UI.render = function () {
         GD.I18N.T('ui.0131') + (2 + GD.BAL.ngComboBonus) + GD.I18N.T('ui.0132') + E.comboCount(s) + ' / 100</div>';
     }
 
-  /* 开局内容解锁进度：再做 N 部作品即可解锁：类型 */
+  /* 开局内容解锁进度：再做 N 部作品即可解锁：类型 / 题材 / 规模 */
   var nu = E.nextUnlock(s);
   if (nu) {
-    var nuLabel = GD.I18N.T(nu.key === 'themes' ? 'ui.0731' :
-      (nu.key === 'scales' ? 'ui.0732' : 'ui.0730'));
+    var UNLOCK_KEY = { genres: 'ui.0730', themes: 'ui.0731', scales: 'ui.0732' };
+    var nuKey = UNLOCK_KEY[nu.key];
+    var nuLabel = nuKey ? GD.I18N.T(nuKey) : '';
+    if (!nuLabel || nuLabel === nuKey) nuLabel = nu.label || '';
     html += '<div class="unlock-hint"><b>' + GD.I18N.T('ui.0710') + nu.left +
       GD.I18N.T('ui.0711') + nuLabel + '</b></div>';
   }

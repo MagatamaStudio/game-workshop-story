@@ -778,6 +778,65 @@ function playOne(s, plan, choice) {
   ok('什么都没有是勉强维生', E.ending(e3).title === '勉强维生', E.ending(e3).title);
 })();
 
+/* ---------- 结局标题要能翻译（四语言） ---------- */
+(function () {
+  require('../js/engine.js');
+  require('../js/i18n/index.js');
+  ['zh', 'en', 'ja', 'ru'].forEach(function (l) { require('../js/i18n/' + l + '.js'); });
+  var E = GD.Engine, I = GD.I18N;
+  if (!I || !I.init) return;
+  I.init();
+
+  var CJK = /[\u4e00-\u9fff]/;
+  var LANGS = ['zh', 'en', 'ja', 'ru'];
+
+  /* 五种结局各造一个状态 */
+  function stateFor(key) {
+    var s = E.newGame();
+    if (key === 'monopoly') {
+      for (var i = 0; i < 10; i++) {
+        s.yearResults.push({ year: 1990 + i, awards: [{ id: 'goty', won: true, me: 39, them: 20 }] });
+      }
+    } else if (key === 'era') {
+      for (var j = 0; j < 3; j++) s.yearResults.push({ year: 1980 + j, winner: null, awards: [] });
+      s.rep = 90;
+    } else if (key === 'first') {
+      s.rep = 60;
+    } else if (key === 'boutique') {
+      s.fans = 600000;
+    }
+    return s;
+  }
+
+  var KEYS = ['monopoly', 'era', 'first', 'boutique', 'bare'];
+  var bad = [];
+  LANGS.forEach(function (lang) {
+    I.setLocale(lang);
+    KEYS.forEach(function (k) {
+      var e = E.ending(stateFor(k));
+      if (e.key !== k) bad.push(lang + ' ' + k + ' 判成了 ' + e.key);
+      if (!e.title || e.title === 'ending.' + k) bad.push(lang + ' ' + k + ' 标题没取到');
+      if (['en', 'ru'].indexOf(lang) >= 0 && CJK.test(e.title + e.tone)) {
+        bad.push(lang + ' ' + k + ' 还是中文：' + e.title);
+      }
+    });
+  });
+  I.setLocale('zh');
+
+  ok('结局：五种判档都对得上', bad.filter(function (x) { return x.indexOf('判成了') >= 0; }).length === 0,
+    bad.slice(0, 3).join(' / '));
+  ok('结局：四种语言都有标题与文案', bad.length === 0, bad.slice(0, 3).join(' / '));
+
+  /* 英文标题确实换了、日文也不是抄中文 */
+  I.setLocale('en');
+  var enMonopoly = E.ending(stateFor('monopoly')).title;
+  I.setLocale('ja');
+  var jaBare = E.ending(stateFor('bare')).title;
+  I.setLocale('zh');
+  ok('结局：英文标题不是中文', !CJK.test(enMonopoly), enMonopoly);
+  ok('结局：日文标题不是抄中文', jaBare !== '勉强维生', jaBare);
+})();
+
 /* ---------- 撞档 ---------- */
 (function () {
   var s = E.newGame();
@@ -3200,6 +3259,8 @@ function playOne(s, plan, choice) {
   var nu0 = E.nextUnlock(s);
   ok('解锁：下一个目标是类型', !!nu0 && nu0.at === 1 && nu0.left === 1 && nu0.label === '类型',
     JSON.stringify(nu0));
+  /* key 是界面取语言的依据：没有它，提示永远显示「类型」 */
+  ok('解锁：目标带 key（界面靠它翻译）', !!nu0 && nu0.key === 'genres', JSON.stringify(nu0));
 
   /* 把不合法的企划拉回可用值 */
   s.plan.genre = 'rhythm'; s.plan.theme = 'cyber'; s.plan.scale = 'large';
@@ -3221,6 +3282,7 @@ function playOne(s, plan, choice) {
   var nu1 = E.nextUnlock(s);
   ok('解锁：1 部后下一个是题材', !!nu1 && nu1.at === 2 && nu1.left === 1 && nu1.label === '题材',
     JSON.stringify(nu1));
+  ok('解锁：题材目标的 key 正确', !!nu1 && nu1.key === 'themes', JSON.stringify(nu1));
 
   /* 做完 2 部：题材全开 */
   s.history.push({ genre: 'action', theme: 'cyber' });
@@ -3230,6 +3292,7 @@ function playOne(s, plan, choice) {
   ok('解锁：2 部后规模仍锁', E.availableScales(s).length === 1);
   var nu2 = E.nextUnlock(s);
   ok('解锁：2 部后下一个是规模', !!nu2 && nu2.at === 3 && nu2.label === '规模', JSON.stringify(nu2));
+  ok('解锁：规模目标的 key 正确', !!nu2 && nu2.key === 'scales', JSON.stringify(nu2));
 
   /* 做完 3 部：规模全开，没有下一个目标 */
   s.history.push({ genre: 'action', theme: 'cyber' });

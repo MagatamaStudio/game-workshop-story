@@ -1071,13 +1071,20 @@
     return GD.SCALES.filter(function (x) { return ids.indexOf(x.id) >= 0; });
   };
 
-  /* 下一个解锁目标（给 UI 显示进度） */
+  /* 下一个解锁目标（给 UI 显示进度）
+   * key 是 steps 里的标识（genres / themes / scales），UI 靠它取对应语言的标签；
+   * label 是中文兜底，只在翻译缺失时用。 */
   E.nextUnlock = function (s) {
     if ((s.ng || 0) > 0) return null;   /* NG+ 开局就全开，没有解锁目标 */
     var done = (s.history || []).length;
     var steps = (GD.UNLOCK && GD.UNLOCK.steps) || [];
     for (var i = 0; i < steps.length; i++) {
-      if (done < steps[i].at) return { at: steps[i].at, left: steps[i].at - done, label: steps[i].label };
+      if (done < steps[i].at) {
+        return {
+          at: steps[i].at, left: steps[i].at - done,
+          key: steps[i].key || null, label: steps[i].label
+        };
+      }
     }
     return null;
   };
@@ -3214,7 +3221,19 @@
     return (typeof v === 'number' && isFinite(v) && v > 0) ? v : 1;
   };
 
-  /* ---------------- 结局 ---------------- */
+  /* ---------------- 结局 ----------------
+   * 标题与文案都走 i18n：T(key) 拿不到译文时回退到中文原文，
+   * 这样将来漏翻也不会显示 key。
+   *   键：ending.monopoly / ending.era / ending.first / ending.boutique / ending.bare
+   *       以及对应的 .tone */
+  function endingText(key, fallback) {
+    if (GD.I18N && GD.I18N.T) {
+      var v = GD.I18N.T(key);
+      if (v && v !== key) return v;
+    }
+    return fallback;
+  }
+
   E.ending = function (s) {
     var rep = Math.round(s.rep || 0);
     var wins = E.awardWins(s);
@@ -3222,16 +3241,31 @@
     var best = 0;
     for (var i = 0; i < s.history.length; i++) if (s.history[i].total > best) best = s.history[i].total;
     var dom = E.dominance(s);
-    var title, tone;
+    var key, title, tone;
     /* 判定顺序：先看「是不是把整个行业压住了」，再看奖项与声望，最后看小而美 */
     if (dom.score >= 90) {
-      title = '全行业垄断';
-      tone = '同行在开会讨论你的下一部，而不是自己的。';
-    } else if (wins >= 3 && rep >= 80) { title = '时代定义者'; tone = '你定的规则，别人在遵守。'; }
-    else if (rep >= 50) { title = '一流工作室'; tone = '你活下来了，而且活得不错。'; }
-    else if (s.fans >= 500000 && E.officeLevel(s) <= 3) { title = '小而美'; tone = '人不多，但每一部都拿得出手。'; }
-    else { title = '勉强维生'; tone = '还在，还没倒。'; }
+      key = 'monopoly';
+      title = endingText('ending.monopoly', '全行业垄断');
+      tone = endingText('ending.monopoly.tone', '同行在开会讨论你的下一部，而不是自己的。');
+    } else if (wins >= 3 && rep >= 80) {
+      key = 'era';
+      title = endingText('ending.era', '时代定义者');
+      tone = endingText('ending.era.tone', '你定的规则，别人在遵守。');
+    } else if (rep >= 50) {
+      key = 'first';
+      title = endingText('ending.first', '一流工作室');
+      tone = endingText('ending.first.tone', '你活下来了，而且活得不错。');
+    } else if (s.fans >= 500000 && E.officeLevel(s) <= 3) {
+      key = 'boutique';
+      title = endingText('ending.boutique', '小而美');
+      tone = endingText('ending.boutique.tone', '人不多，但每一部都拿得出手。');
+    } else {
+      key = 'bare';
+      title = endingText('ending.bare', '勉强维生');
+      tone = endingText('ending.bare.tone', '还在，还没倒。');
+    }
     return {
+      key: key,
       title: title,
       tone: tone,
       years: BAL.endYear - BAL.startYear,
