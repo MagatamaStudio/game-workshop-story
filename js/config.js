@@ -1282,6 +1282,9 @@ GD.DECLARATIONS_RETRY = [
 
     /* 捉虫小游戏：开发期随机冒出 bug，点掉换品质，溜走只是没赚到 */
     bug: {
+      /* 注意 firstIn / everyMin / everyMax / life / maxAlive 这几个在 ui.js 里
+       * 是 `c.xxx || 默认值` 的写法读的，所以设成 0 会被当成「没配」而回落到默认值
+       * （firstIn 设 0 实际是 4 秒）。想要「立刻出虫」请用 0.01 这种小正数。 */
       firstIn: 3.5,        // 开发开始后多久冒第一只（秒）
       everyMin: 2.8,       // 之后每隔多久
       everyMax: 6.0,
