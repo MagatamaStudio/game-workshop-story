@@ -77,7 +77,6 @@
     /* 垄断度：读档进来先对齐当前档位，别一上线就弹「升档」 */
     ui.domYearCount = (s.yearResults || []).length;
     ui.domTier = E.dominance(s).tier;
-    ui.lastContract = s.lastContract || null;
   ui.platSeen = {};
   ui.slowToast = readSlowToast();
   ui.platSeenInit = 0;
@@ -710,10 +709,6 @@
       if (act === 'go') {
         if (E.startProject(s, s.plan)) { GD.SFX.startProject(); }
         else { GD.SFX.bad(); setHint(GD.I18N.T('ui.0080')); }
-      } else if (act && act.indexOf('contract:') === 0) {
-        var ci = Number(act.slice(9));
-        if (E.acceptContract(s, ci)) { GD.SFX.startProject(); }
-        else { GD.SFX.bad(); }
       } else if (act === 'next') {
         if (E.nextRound(s)) { GD.SFX.click(); }
       } else if (act === 'ad') {
@@ -813,15 +808,6 @@ UI.render = function () {
     }
 
     if (ui.staffCount !== s.staff.length) { ui.staffCount = s.staff.length; buildOffice(); }
-
-    /* 受注完成：只有在真正换了一单的时候才弹（读档进来不补弹） */
-    if (s.lastContract && ui.lastContract !== s.lastContract) {
-      var lc = s.lastContract;
-      ui.lastContract = lc;
-      UI.toast(GD.I18N.T('ui.0808') + esc(lc.client) + ' · ' +
-        GD.I18N.T('ui.0809') + money(lc.pay));
-      GD.SFX.coin();
-    }
 
     if (ui.phase !== s.phase) {
       ui.phase = s.phase;
@@ -1112,19 +1098,6 @@ UI.render = function () {
       if (sig !== ui.planSig) { ui.planSig = sig; buildPlanning(); }
     } else if (s.phase === 'developing') {
       var bar = byId('dev-bar');
-      /* 受注：只更新进度条和剩余天数，别的不碰 */
-      if (s.project && s.project.contract) {
-        if (bar) {
-          bar.style.width = (s.project.progress * 100).toFixed(1) + '%';
-          var pctC = byId('dev-pct');
-          if (pctC) pctC.textContent = Math.round(s.project.progress * 100) + '%';
-          var daysC = byId('dev-days');
-          if (daysC) {
-            daysC.textContent = Math.max(0, Math.ceil(s.project.contract.days * (1 - s.project.progress)));
-          }
-        }
-        return;
-      }
       if (bar) {
         bar.style.width = (s.project.progress * 100).toFixed(1) + '%';
         byId('dev-pct').textContent = Math.round(s.project.progress * 100) + '%';
@@ -1379,27 +1352,6 @@ UI.render = function () {
         : '') +
       '</div>';
 
-    /* 受注：企划期可以接一单外包换现金。
-     * 报价只报销一部分工资，所以人越多越可能亏 —— 界面上直接标出来。 */
-    var cl = E.contractList(s);
-    if (cl.length) {
-      html += '<div class="plan-group"><div class="plan-label">' + GD.I18N.T('ui.0800') +
-        '<span class="plan-label-hint">' + GD.I18N.T('ui.0810') + '</span></div>' +
-        '<div class="contracts">';
-      cl.forEach(function (o) {
-        html += '<button class="contract' + (o.worth ? '' : ' bad') + '" data-act="contract:' + o.index + '"' +
-          (o.worth ? '' : ' title="' + esc(GD.I18N.T('ui.0807')) + '"') + '>' +
-          '<b>' + esc(o.client) + '</b>' +
-          '<span class="c-desc">' + esc(E.genre(o.genre).name) + ' × ' + esc(E.theme(o.theme).name) + '</span>' +
-          '<span class="c-days">' + o.days + GD.I18N.T('ui.0801') + '</span>' +
-          '<span class="c-pay">' + money(o.pay) + '</span>' +
-          '<em class="' + (o.net >= 0 ? 'good' : 'bad') + '">' +
-          (o.net >= 0 ? '+' : '−') + money(Math.abs(o.net)) + '</em>' +
-          '</button>';
-      });
-      html += '</div></div>';
-    }
-
     var enough = s.money >= GD.BAL.license;
     html += '<div class="plan-actions">';
     html += '<button class="primary big" data-act="go"' + (enough ? '' : ' disabled') + GD.I18N.T('ui.0176');
@@ -1414,7 +1366,6 @@ UI.render = function () {
   /* ---------------- 开发 ---------------- */
 
   function buildDeveloping() {
-    if (s.project && s.project.contract) return buildContractDev();
     var g = E.genre(s.plan.genre), t = E.theme(s.plan.theme);
     /* 每秒烧掉的钱 = 日薪总和 × 每秒天数 × 制作倍率
      * （老代码用的是 GD.BAL.salaryPerDay，这个字段根本不存在，所以一直显示 -$NaN） */
@@ -1455,34 +1406,6 @@ UI.render = function () {
     ui.microUid = null;
     ui.bugs = null;
     ui.bugPausedAt = 0;
-  }
-
-  /* 受注中的开发面板：没有档位、没有小决定、没有虫子，就是一个工期条 */
-  function buildContractDev() {
-    var c = s.project.contract;
-    var burn = E.teamSalary(s) * GD.BAL.daysPerSecond * E.prodMult(s);
-    if (!isFinite(burn)) burn = 0;
-    el.stage.innerHTML =
-      '<div class="dev">' +
-      '<div class="dev-head">' +
-      GD.I18N.T('ui.0802') + esc(c.client) + ' · ' +
-      esc(E.genre(c.genre).name) + ' × ' + esc(E.theme(c.theme).name) +
-      '<span class="dev-cost">-$' + Math.round(burn).toLocaleString('en-US') + GD.I18N.T('ui.0181') +
-      '</div>' +
-      '<div class="bar"><i id="dev-bar" style="width:0%"></i></div>' +
-      /* 受注只有两项，用 space-between 会被顶到两端，所以单独用 .contract 修饰成靠左紧排 */
-      '<div class="dev-meta contract">' +
-      '<span>' + GD.I18N.T('ui.0803') + '<b id="dev-days">' + c.days + '</b>' + GD.I18N.T('ui.0801') + '</span>' +
-      '<span class="sep">·</span>' +
-      '<span id="dev-pct">0%</span>' +
-      '</div>' +
-      '<div class="dev-forecast">' +
-      GD.I18N.T('ui.0804') + '<span class="tag good">' + money(c.pay) + '</span>' +
-      '</div>' +
-      '<div class="bug-bar">' + GD.I18N.T('ui.0805') +
-      '<b>' + (s.contractDone || 0) + '</b></div>' +
-      '</div>';
-    setHint(GD.I18N.T('ui.0806'));
   }
 
   /* ---------------- 捉虫小游戏 ---------------- */

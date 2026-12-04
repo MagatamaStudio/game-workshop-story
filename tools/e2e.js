@@ -710,51 +710,6 @@ function connect(wsUrl) {
     (scaleUI.preview || '').indexOf('规模') >= 0 && (scaleUI.preview || '').indexOf('成本 ×') >= 0,
     scaleUI.preview);
 
-  /* ---------- 受注（接外包活） ---------- */
-  var ctUI = await evalJs(`(function () {
-    var cards = [].slice.call(document.querySelectorAll('.contract'));
-    var out = { n: cards.length, texts: cards.map(function (c) {
-      return c.textContent.replace(/\\s+/g, ' ').trim();
-    }) };
-    if (!cards.length) return out;
-    var s = GD.getState();
-    var money0 = Math.round(s.money), day0 = Math.round(s.day), hist0 = s.history.length;
-    var days = s.contractOffers[0] ? s.contractOffers[0].days : null;
-    cards[0].click();
-    out.after = {
-      phase: s.phase,
-      days: s.project && s.project.contract ? s.project.contract.days : null,
-      offers: (s.contractOffers || []).length,
-      hasModes: document.querySelectorAll('#modes [data-mode]').length,
-      hasBugs: !!document.getElementById('bug-layer')
-    };
-    /* 直接把进度推到终点，别在 e2e 里等 18 天 */
-    if (s.project) s.project.progress = 0.999;
-    window.__ct = { money0: money0, day0: day0, hist0: hist0, days: days };
-    return out;
-  })()`);
-  check('企划里有受注卡片', ctUI.n >= 1 && (ctUI.texts[0] || '').length > 0,
-    ctUI.n + ' 张 · ' + (ctUI.texts[0] || ''));
-  check('点受注卡片会进入开发',
-    !!ctUI.after && ctUI.after.phase === 'developing' && ctUI.after.days > 0,
-    JSON.stringify(ctUI.after));
-  check('受注没有档位也没有虫子',
-    !!ctUI.after && ctUI.after.hasModes === 0 && ctUI.after.hasBugs === false,
-    ctUI.after ? ('modes=' + ctUI.after.hasModes + ' bugs=' + ctUI.after.hasBugs) : '(没接单)');
-
-  await sleep(900);
-  var ctDone = await evalJs(`(function () {
-    var s = GD.getState(), k = window.__ct || {};
-    delete window.__ct;
-    return { phase: s.phase, money: Math.round(s.money), day: Math.round(s.day),
-      hist: s.history.length, last: s.lastContract ? s.lastContract.client : null,
-      k: k };
-  })()`);
-  check('受注跑完回到企划并给钱',
-    ctDone.phase === 'planning' && ctDone.money > ctDone.k.money0 && !!ctDone.last,
-    ctDone.phase + ' $' + ctDone.k.money0 + ' → $' + ctDone.money + ' · ' + ctDone.last);
-  check('受注不算作品', ctDone.hist === ctDone.k.hist0, ctDone.k.hist0 + ' → ' + ctDone.hist);
-
   var officeUI = await evalJs(`(function () {
     var s = GD.getState();
     var keepSeats = s.seats, keepMoney = s.money;
