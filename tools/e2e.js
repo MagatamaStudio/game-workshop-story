@@ -1336,6 +1336,21 @@ await sleep(150);
   await sleep(400);
 
   /* ---------- 4. 开发档位与烧钱 ---------- */
+  /* 前面的用例花了不少真实时间，中途可能已经弹出过开发事件，
+   * 而且本节要连续观察几秒，很容易再撞上 0.72 那个事件点。
+   * 这里先答掉当前事件，再临时关掉事件触发，本节结束前恢复。 */
+  await evalJs(`(function () {
+    var E = GD.Engine, s = GD.getState();
+    if (s.phase === 'event' && s.event) {
+      for (var i = 0; i < s.event.options.length; i++) {
+        if (E.chooseEvent(s, i)) break;
+      }
+    }
+    window.__eventAts = GD.BAL.eventAts;
+    GD.BAL.eventAts = [];
+    return s.phase;
+  })()`);
+  await sleep(300);
   var modes = await evalJs(`({
     count: document.querySelectorAll('#modes [data-mode]').length,
     on: document.querySelector('#modes .on') ? document.querySelector('#modes .on').getAttribute('data-mode') : null,
@@ -1372,11 +1387,18 @@ await sleep(150);
   var logCount = await evalJs(`({ lines: document.querySelectorAll('#devlog .line').length, text: (document.querySelector('#devlog .line') || {}).textContent || '' })`);
   check('开发日志在滚动', logCount.lines > 0, logCount.text.slice(0, 20));
 
-  var micro = await evalJs(`({
-    visible: !document.querySelector('#micro').hidden,
-    text: (document.querySelector('.micro-text') || {}).textContent || '',
-    btns: document.querySelectorAll('[data-micro]').length
-  })`);
+  /* 小决定是限时弹出的，等它出现再断言，别赌某一刻刚好在 */
+  var micro = null;
+  for (var mw = 0; mw < 30 && !micro; mw++) {
+    var cur = await evalJs(`({
+      visible: !document.querySelector('#micro').hidden,
+      text: (document.querySelector('.micro-text') || {}).textContent || '',
+      btns: document.querySelectorAll('[data-micro]').length
+    })`);
+    if (cur.visible && cur.btns >= 1) micro = cur;
+    else await sleep(300);
+  }
+  micro = micro || { visible: false, text: '', btns: 0 };
   check('出现小决定', micro.visible === true && micro.btns >= 1, micro.text);
 
   if (micro.visible) {
@@ -1452,6 +1474,85 @@ await sleep(150);
     s.micro = (window.__savedMicro || null);
     delete window.__savedMicro;
     GD.UI.render();
+  })()`);
+
+  /* ---------- 4.6 小决定期间虫子计时冻结 ----------
+   * 两个都是限时的，撞在一起玩家顾不过来，所以小决定显示时虫子不该溜走。 */
+  await evalJs(`(function () {
+    var c = GD.BAL.bug;
+    window.__bugConf = { firstIn: c.firstIn, everyMin: c.everyMin, everyMax: c.everyMax, life: c.life };
+    c.firstIn = 0.2; c.everyMin = 30; c.everyMax = 31; c.life = 0.6;
+    GD.UI.rebuild();
+  })()`);
+
+  async function waitABug() {
+    for (var wb = 0; wb < 40; wb++) {
+      await sleep(200);
+      var c = await evalJs(`document.querySelectorAll('#bug-layer .bug').length`);
+      if (c > 0) return c;
+    }
+    return 0;
+  }
+
+  var freezeCount0 = await waitABug();
+  var freezeEsc0 = await evalJs(`GD.getState().project.bugEscaped || 0`);
+  var freezeRes = await evalJs(`(function () {
+    var s = GD.getState();
+    s.micro = { uid: (s.microUid = (s.microUid || 0) + 1), item: GD.MICRO[0], ttl: 9999 };
+    GD.UI.render();
+    return { n: document.querySelectorAll('#bug-layer .bug').length };
+  })()`);
+  await sleep(1500);   /* 远超 0.6 秒寿命 */
+  var freezeAfter = await evalJs(`({
+    n: document.querySelectorAll('#bug-layer .bug').length,
+    esc: GD.getState().project.bugEscaped || 0
+  })`);
+  check('小决定显示期间虫子计时冻结（不会白白溜走）',
+    freezeCount0 > 0 && freezeAfter.n >= freezeRes.n && freezeAfter.esc === freezeEsc0,
+    '虫子 ' + freezeRes.n + ' → ' + freezeAfter.n +
+    ' · 溜走 ' + freezeEsc0 + ' → ' + freezeAfter.esc);
+
+  /* 关掉小决定，虫子应该恢复计时并正常溜走。
+   * 期间可能又自然弹出新的小决定（会再次冻结），所以边等边清。 */
+  var resumeEsc0 = await evalJs(`(function () {
+    var s = GD.getState();
+    if (s.micro) s.micro = null;
+    GD.UI.render();
+    return s.project.bugEscaped || 0;
+  })()`);
+  var resumeEsc = resumeEsc0;
+  var resumeDbg = null;
+  for (var rw = 0; rw < 24; rw++) {
+    await sleep(200);
+    var rres = await evalJs(`(function () {
+      var s = GD.getState();
+      if (s.micro) { s.micro = null; GD.UI.render(); }
+      return { esc: s.project ? (s.project.bugEscaped || 0) : -1,
+        phase: s.phase, hasProj: !!s.project,
+        bugs: document.querySelectorAll('#bug-layer .bug').length };
+    })()`);
+    resumeEsc = rres.esc;
+    resumeDbg = rres;
+    if (resumeEsc > resumeEsc0) break;
+  }
+  check('小决定关掉后虫子恢复计时',
+    resumeEsc > resumeEsc0,
+    '溜走 ' + resumeEsc0 + ' → ' + resumeEsc + ' · ' + JSON.stringify(resumeDbg));
+
+  /* 还原虫子配置 */
+  await evalJs(`(function () {
+    var c = GD.BAL.bug, k = window.__bugConf;
+    if (k) { c.firstIn = k.firstIn; c.everyMin = k.everyMin; c.everyMax = k.everyMax; c.life = k.life; }
+    delete window.__bugConf;
+    var bugs = document.querySelectorAll('#bug-layer .bug');
+    for (var i = 0; i < bugs.length; i++) bugs[i].remove();
+    GD.UI.rebuild();
+  })()`);
+  await sleep(300);
+
+  /* 恢复事件触发，后面的用例要靠它 */
+  await evalJs(`(function () {
+    if (window.__eventAts) { GD.BAL.eventAts = window.__eventAts; delete window.__eventAts; }
   })()`);
 
   /* ---------- 5. 事件 ---------- */

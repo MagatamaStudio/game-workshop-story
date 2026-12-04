@@ -1405,6 +1405,7 @@ UI.render = function () {
     ui.logCount = -1;
     ui.microUid = null;
     ui.bugs = null;
+    ui.bugPausedAt = 0;
   }
 
   /* ---------------- 捉虫小游戏 ---------------- */
@@ -1574,6 +1575,21 @@ UI.render = function () {
 
     var pr = s.project.progress;
 
+    /* 小决定和虫子都是限时的，撞在一起玩家顾不过来：选小决定那几秒，
+     * 虫子白白溜走。所以小决定显示期间把虫子计时冻住，
+     * 关掉之后把冻住的时长补回给每只虫子（和下一次出虫）。 */
+    var microOn = !!s.micro;
+    if (microOn && !ui.bugPausedAt) {
+      ui.bugPausedAt = now;
+    } else if (!microOn && ui.bugPausedAt) {
+      var paused = now - ui.bugPausedAt;
+      ui.bugPausedAt = 0;
+      if (paused > 0) {
+        b.next += paused;
+        for (var pi = 0; pi < b.list.length; pi++) b.list[pi].die += paused;
+      }
+    }
+
     /* 版面变了（小决定弹出、日志行数变化）会让绝对定位的虫子
      * 落到按钮上面去，所以变了就重新验一遍位置。 */
     var logEl = byId('devlog');
@@ -1595,6 +1611,8 @@ UI.render = function () {
       }
     }
 
+    /* 小决定期间照常出新虫，但场上仍受 maxAlive 限制，堆不起来；
+     * 真正的保护在下面「不判过期」那一行——虫子不会趁你选小决定时溜走。 */
     if (pr > 0.03 && pr < 0.97 && b.list.length < (c.maxAlive || 3) && now >= b.next) {
       b.next = now + c.everyMin + Math.random() * Math.max(0, (c.everyMax || c.everyMin) - c.everyMin);
       b.uid++;
@@ -1617,7 +1635,8 @@ UI.render = function () {
 
     for (var i = b.list.length - 1; i >= 0; i--) {
       var it = b.list[i];
-      if (now >= it.die) {
+      /* 小决定期间不判过期：时间会在关闭时补回去 */
+      if (!microOn && now >= it.die) {
         if (it.el.parentNode) it.el.parentNode.removeChild(it.el);
         b.list.splice(i, 1);
         E.escapeBug(s);
