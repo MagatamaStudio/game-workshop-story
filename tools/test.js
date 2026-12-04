@@ -3785,5 +3785,87 @@ function playOne(s, plan, choice) {
   }
 })();
 
+
+/* ---------- 受注（接外包活） ---------- */
+(function () {
+  var E = GD.Engine, BAL = GD.BAL;
+  var c = BAL.contract;
+
+  /* 三档工期、三个委托 */
+  var s = E.newGame();
+  var list = E.contractList(s);
+  ok('受注：一次给 ' + c.offers + ' 单', list.length === c.offers, String(list.length));
+  ok('受注：工期取自配置', list.every(function (o) { return c.days.indexOf(o.days) >= 0; }),
+    list.map(function (o) { return o.days; }).join(','));
+  ok('受注：每单都带客户与类型题材', list.every(function (o) {
+    return !!o.client && !!o.genre && !!o.theme;
+  }));
+
+  /* 同一个档期内列表稳定，不会每帧乱跳 */
+  var again = E.contractList(s);
+  ok('受注：同一档期内列表不变', again.length === list.length &&
+    again.every(function (o, i) { return o.uid === list[i].uid; }));
+
+  /* 核心张力：人越多，同一单越可能亏 */
+  function netFor(staffCount) {
+    var x = E.newGame();
+    var staff = [];
+    for (var i = 0; i < staffCount; i++) staff.push(E.makeStaff(GD.FOUNDERS[i % GD.FOUNDERS.length]));
+    x.staff = staff; x.seats = staffCount;
+    var o = E.contractList(x)[0];
+    return { net: o.net, pay: o.pay, burn: o.burn };
+  }
+  var small = netFor(3), big = netFor(8);
+  ok('受注：3 人团队接单是赚的', small.net > 0, '净 ' + small.net);
+  ok('受注：8 人团队接同样一单不如 3 人', big.net < small.net,
+    '3人 ' + small.net + ' vs 8人 ' + big.net);
+  ok('受注：报价不含糊（pay 与 burn 都是正数）', small.pay > 0 && small.burn > 0,
+    small.pay + ' / ' + small.burn);
+
+  /* 接单 */
+  var s2 = E.newGame();
+  var before = s2.money;
+  var offered = E.contractList(s2).length;
+  var picked = E.contractList(s2)[0];
+  ok('受注：可以接单', E.acceptContract(s2, 0) === true);
+  ok('受注：接单后进入开发', s2.phase === 'developing' && !!s2.project.contract);
+  ok('受注：接单不扣钱（钱在工期里烧）', s2.money === before, String(s2.money - before));
+  ok('受注：接单后该单从列表里消失', E.contractList(s2).length === offered - 1,
+    String(E.contractList(s2).length));
+  ok('受注：工期写进 project', s2.project.contract.days === picked.days,
+    s2.project.contract.days + ' / ' + picked.days);
+  ok('受注：受注中没有档位', E.setMode(s2, 'crunch') === false && s2.project.mode === 'normal');
+
+  /* 推完工期 */
+  var day0 = s2.day, hist0 = s2.history.length, money0 = s2.money;
+  var guard = 0;
+  while (s2.phase === 'developing' && guard++ < 200000) E.tick(s2, 1 / 30);
+  ok('受注：跑完回到企划', s2.phase === 'planning', s2.phase);
+  ok('受注：日期按工期推进', Math.abs((s2.day - day0) - picked.days) < 1.5,
+    (s2.day - day0).toFixed(1) + ' 天 / 工期 ' + picked.days);
+  ok('受注：拿到报酬', s2.money > money0, Math.round(s2.money - money0) + '');
+  ok('受注：外包不进作品集', s2.history.length === hist0,
+    hist0 + ' → ' + s2.history.length);
+  ok('受注：记下最后一单', !!s2.lastContract && s2.lastContract.client === picked.client,
+    JSON.stringify(s2.lastContract && s2.lastContract.client));
+  ok('受注：计数 +1', (s2.contractDone || 0) === 1, String(s2.contractDone));
+
+  /* 边界 */
+  var s3 = E.newGame();
+  s3.phase = 'developing';
+  ok('受注：非企划期不能接', E.acceptContract(s3, 0) === false);
+  var s4 = E.newGame();
+  ok('受注：越界索引被拒', E.acceptContract(s4, 99) === false);
+
+  /* 存档往返：委托列表与受注状态都要活下来 */
+  var s5 = E.newGame();
+  E.acceptContract(s5, 0);
+  var back = E.deserialize(E.serialize(s5));
+  ok('受注：存档往返保住工期', !!back.project && !!back.project.contract &&
+    back.project.contract.days === s5.project.contract.days);
+  ok('受注：存档往返保住剩余委托', E.contractList(back).length === E.contractList(s5).length,
+    E.contractList(back).length + ' / ' + E.contractList(s5).length);
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);
