@@ -98,3 +98,4 @@ docs/            设计文档与截图
 
 设计文档在 [docs/DESIGN-GDS.md](docs/DESIGN-GDS.md)，里面是更细的数值推导和取舍记录。
 [docs/DESIGN.md](docs/DESIGN.md) 是 v1 流水线版的设计，已归档，只对 `v1-idle` 分支有意义。
+[docs/M0-ACCEPTANCE.md](docs/M0-ACCEPTANCE.md) 是 M0 时那套「3 人 × 5 局」的验收方案，也归档了——测试方法可复用。
