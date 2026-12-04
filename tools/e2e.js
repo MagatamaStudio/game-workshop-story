@@ -983,6 +983,25 @@ function connect(wsUrl) {
   await sleep(120);
   check('帮助面板可以关闭', await evalJs(`document.querySelector('#help').hidden`) === true);
 
+  /* 设置页里切「提示停留」，那一行文字要立刻变，不能等重开面板 */
+  await evalJs(`document.querySelector('[data-act="settings"]').click()`);
+  await sleep(300);
+  var slowRow = "var rows=[].slice.call(document.querySelectorAll('#settings .set-row'));" +
+    "for (var i=0;i<rows.length;i++) if (/提示停留/.test(rows[i].textContent)) " +
+    "return rows[i].textContent.replace(/\\s+/g,' ').trim(); return '';";
+  var slow0 = await evalJs(`(function(){ ${slowRow} })()`);
+  await evalJs(`document.querySelector('#settings [data-act="slow-toast"]').click()`);
+  await sleep(300);
+  var slow1 = await evalJs(`(function(){ ${slowRow} })()`);
+  await evalJs(`document.querySelector('#settings [data-act="slow-toast"]').click()`);
+  await sleep(300);
+  var slow2 = await evalJs(`(function(){ ${slowRow} })()`);
+  check('设置页切「提示停留」立刻更新文字',
+    slow0 !== slow1 && slow0 === slow2 && slow0.length > 0,
+    slow0 + ' → ' + slow1 + ' → ' + slow2);
+  await evalJs(`document.querySelector('#settings [data-act="close-panel"]').click()`);
+  await sleep(250);
+
   /* ---------- 2.6 销售页底部内嵌宣发 ---------- */
   var mktUI = await evalJs(`(function () {
     var out = {};
@@ -1209,6 +1228,39 @@ await sleep(150);
   check('捉虫计数同步到界面', squash.bar === String(squash.fixed) && /%$/.test(squash.barPct || ''),
     squash.bar + ' / ' + squash.barPct);
   check('点掉 bug 会弹提示', (squash.toast || '').indexOf('bug') >= 0, squash.toast);
+
+  /* bug 必须落在「看得见也点得到」的地方。
+   * 曾经的问题：开发卡片比视口高时，bug 会生成在视口外或被底部提示条盖住，
+   * 看着像没有、点了也没反应。现在生成时会自检，点不到就换位置。 */
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: 1024, height: 520, deviceScaleFactor: 1, mobile: false
+  });
+  await sleep(500);
+  var bugHittable = null;
+  for (var bh = 0; bh < 40 && !bugHittable; bh++) {
+    await sleep(300);
+    bugHittable = await evalJs(`(function () {
+      var list = [].slice.call(document.querySelectorAll('#bug-layer .bug'));
+      if (!list.length) return null;
+      var out = [];
+      list.forEach(function (b) {
+        var r = b.getBoundingClientRect();
+        if (r.width < 10) return;
+        var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        var hit = document.elementFromPoint(cx, cy);
+        out.push({ ok: hit === b, x: Math.round(cx), y: Math.round(cy),
+          tag: hit ? hit.tagName.toLowerCase() + '.' + String(hit.className || '').split(' ')[0] : null });
+      });
+      return out.length ? out : null;
+    })()`);
+  }
+  check('矮窗口下的 bug 也点得到（不会跑到视口外或提示条下）',
+    !!bugHittable && bugHittable.every(function (x) { return x.ok === true; }),
+    bugHittable ? bugHittable.map(function (x) {
+      return '(' + x.x + ',' + x.y + ')' + (x.ok ? '✓' : '✗' + x.tag);
+    }).join(' ') : '(没等到 bug)');
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await sleep(400);
 
   /* ---------- 4. 开发档位与烧钱 ---------- */
   var modes = await evalJs(`({

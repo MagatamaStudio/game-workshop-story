@@ -167,6 +167,9 @@ function save() {
     state = E.newGame();
     lastPhase = state.phase;
     save();
+    /* 必须重新 mount：ui.js 里的 s 是 mount 时存下来的引用，
+     * 只换 state 的话界面还在画旧对象，点了没反应。 */
+    try { UI.mount(state, { onSave: save, onLoad: loadState }); } catch (e) { }
     UI.phaseReset();
     UI.render();
   };

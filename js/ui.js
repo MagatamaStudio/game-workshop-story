@@ -389,7 +389,10 @@
         ui.slowToast = !ui.slowToast;
         writeSlowToast(ui.slowToast);
         GD.SFX.click();
+        /* 设置页和帮助面板各有一处显示这个状态，两个都得重画，
+         * 否则在设置页点了「切换」，那一行文字要等下次开面板才变。 */
         renderHelp();
+        renderSettings();
         UI.toast(ui.slowToast ? GD.I18N.T('ui.0046') : GD.I18N.T('ui.0047'));
         return;
       }
@@ -1443,6 +1446,56 @@ UI.render = function () {
     syncBugBar();
   }
 
+  /* bug 只能放在「真的看得见、也点得到」的地方。
+   * 开发卡片可能比视口高（日志一长就滚下去了），底部还有提示条压着，
+   * 再加上弹窗遮罩——放到这些地方玩家点不到，看着却像是有 bug。
+   * 返回相对 layer 的可用区域；挤不下就返回 null，这一轮先不冒。 */
+  function bugSpawnBox(layer, size) {
+    var lr = layer.getBoundingClientRect();
+    var vw = window.innerWidth || document.documentElement.clientWidth;
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var foot = document.querySelector('footer.hint');
+    var fr = foot ? foot.getBoundingClientRect() : null;
+
+    var left = Math.max(lr.left, 0);
+    var right = Math.min(lr.right, vw);
+    var top = Math.max(lr.top, 0);
+    var bottom = Math.min(lr.bottom, vh, fr ? fr.top : vh);
+
+    var w = right - left;
+    var h = bottom - top;
+    if (w < size + 8 || h < size + 8) return null;
+    return { x: left - lr.left, y: top - lr.top, w: w, h: h };
+  }
+
+  /* 放好之后自检一次：拿不准就换位置，实在放不下就这轮不冒。
+   * 这样「看得见的 bug 一定点得到」，不依赖百分比碰运气。 */
+  function placeBug(node, layer, size) {
+    var box = bugSpawnBox(layer, size);
+    if (!box) return false;
+    var pad = 4;
+    var maxX = box.w - size - pad * 2;
+    var maxY = box.h - size - pad * 2;
+    if (maxX < 0 || maxY < 0) return false;
+
+    /* 优先放在卡片下半区（开发日志那一带），别挡住档位和小决定按钮；
+     * 但下半区装不下时就退回整块可用区域。 */
+    var yFrom = box.h * 0.30;
+    var ySpan = maxY - yFrom;
+    if (ySpan < 8) { yFrom = 0; ySpan = maxY; }
+
+    for (var attempt = 0; attempt < 14; attempt++) {
+      var x = box.x + pad + Math.random() * maxX;
+      var y = box.y + pad + yFrom + Math.random() * ySpan;
+      node.style.left = x.toFixed(1) + 'px';
+      node.style.top = y.toFixed(1) + 'px';
+      var r = node.getBoundingClientRect();
+      var hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (hit === node) return true;
+    }
+    return false;
+  }
+
   /* 每帧调用：冒 bug、爬动、到点溜走（溜走不扣任何东西） */
   function updateBugs() {
     var layer = byId('bug-layer');
@@ -1468,12 +1521,14 @@ UI.render = function () {
       node.setAttribute('title', GD.I18N.T(roll.tough ? 'ui.0725' : 'ui.0723'));
       node.setAttribute('aria-label', GD.I18N.T(roll.tough ? 'ui.0725' : 'ui.0723'));
       /* 虫身由 CSS 画（见 .bug::before），不依赖 emoji 字体 */
-      /* 只在下半区（开发日志那一带）冒头，别挡住档位 / 小决定这些要点的按钮 */
-      node.style.left = (4 + Math.random() * 84).toFixed(1) + '%';
-      node.style.top = (56 + Math.random() * 24).toFixed(1) + '%';
       layer.appendChild(node);
-      b.list.push({ uid: b.uid, el: node, hp: roll.hp, worth: roll.worth,
-        die: now + (c.life || 5) });
+      if (placeBug(node, layer, roll.tough ? 40 : 34)) {
+        b.list.push({ uid: b.uid, el: node, hp: roll.hp, worth: roll.worth,
+          die: now + (c.life || 5) });
+      } else {
+        /* 这轮没地方放（弹窗挡着 / 卡片滚出屏幕），悄悄收回，不占名额 */
+        node.remove();
+      }
     }
 
     for (var i = b.list.length - 1; i >= 0; i--) {
