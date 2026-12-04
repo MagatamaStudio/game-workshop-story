@@ -390,6 +390,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bug.tough::before { background: radial-gradient(circle at 50% 38%, #c1411f, #6d1f0c 72%); border-color: #3d1207; }
 .bug.tough.hit::before { background: radial-gradient(circle at 50% 38%, #f0925f, #b8542a 72%); border-color: #6b2f11; }
 .bug.squash { animation: bugSquash .26s ease-in forwards; pointer-events: none; }
+/* 彩蛋：这一下没点中，虫子原地抖一下（还在，可以再点） */
+.bug.missed { animation: bugMiss .3s ease-in-out; pointer-events: auto; }
+@keyframes bugMiss {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 1px) rotate(-8deg); }
+  45% { transform: translate(5px, -1px) rotate(8deg); }
+  70% { transform: translate(-3px, 0) rotate(-4deg); }
+}
 @keyframes bugPulse {
   0%, 100% { filter: none; }
   50% { filter: drop-shadow(0 0 6px rgba(200, 60, 40, .85)); }

@@ -1203,6 +1203,34 @@ await sleep(150);
   }
   check('开发期会冒出可点的 bug', !!spawned && spawned.n >= 1, JSON.stringify(spawned));
 
+  /* 彩蛋：点虫子有 10% 概率「没点中」——虫子留在原地，可以再点。
+   * 这里复用上面刚确认存在的那只虫子，不额外等待。 */
+  var eggMiss = await evalJs(`(function () {
+    var keep = GD.BAL.bug.missChance;
+    GD.BAL.bug.missChance = 1;
+    var s = GD.getState();
+    var before = s.project.bugFixed || 0;
+    var b = document.querySelector("#bug-layer .bug");
+    if (!b) { GD.BAL.bug.missChance = keep; return null; }
+    b.click();
+    var out = {
+      fixedBefore: before,
+      fixedAfter: s.project.bugFixed || 0,
+      stillThere: !!document.querySelector("#bug-layer .bug"),
+      missed: b.classList.contains("missed"),
+      toast: [].slice.call(document.querySelectorAll("#toasts .toast"))
+        .map(function (x) { return x.textContent; }).join(" | ")
+    };
+    GD.BAL.bug.missChance = keep;
+    return out;
+  })()`);
+  check("彩蛋：没点中时虫子还在、不算修好",
+    !!eggMiss && eggMiss.stillThere === true && eggMiss.fixedAfter === eggMiss.fixedBefore,
+    eggMiss ? (eggMiss.fixedBefore + " → " + eggMiss.fixedAfter + " · 还在=" + eggMiss.stillThere) : "(没虫子)");
+  check("彩蛋：提示文案对得上",
+    !!eggMiss && eggMiss.toast.indexOf("叫BUG的东西有点BUG很正常吧") >= 0,
+    eggMiss ? eggMiss.toast.slice(-30) : "(没虫子)");
+
   var squash = await evalJs(`(() => {
     const st = GD.getState();
     const before = st.project.bugFixed || 0;
@@ -1228,6 +1256,8 @@ await sleep(150);
   check('捉虫计数同步到界面', squash.bar === String(squash.fixed) && /%$/.test(squash.barPct || ''),
     squash.bar + ' / ' + squash.barPct);
   check('点掉 bug 会弹提示', (squash.toast || '').indexOf('bug') >= 0, squash.toast);
+
+
 
   /* bug 必须落在「看得见也点得到」的地方。
    * 曾经的问题：开发卡片比视口高时，bug 会生成在视口外或被底部提示条盖住，

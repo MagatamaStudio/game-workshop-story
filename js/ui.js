@@ -1422,6 +1422,18 @@ UI.render = function () {
     if (idx < 0) return;
     var it = b.list[idx];
 
+    /* 彩蛋：叫 BUG 的东西，自己有点 BUG 也很合理。
+     * 点了没修掉，虫子还在原地，可以再点。 */
+    if (E.rollBugMiss()) {
+      el.classList.remove('missed');
+      /* 强制重排，让抖动动画能重复触发 */
+      void el.offsetWidth;
+      el.classList.add('missed');
+      GD.SFX.bad();
+      UI.toast(GD.I18N.T('ui.0795'));
+      return;
+    }
+
     /* 顽固 bug 要连点两下：第一下只是裂开 */
     if (it.hp > 1) {
       it.hp--;

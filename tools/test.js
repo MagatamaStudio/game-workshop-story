@@ -3615,5 +3615,53 @@ function playOne(s, plan, choice) {
     String(s.release.baseMult));
 })();
 
+/* ---------- 彩蛋：点虫子可能没点中 ---------- */
+(function () {
+  require('../js/engine.js');
+  var E = GD.Engine, BAL = GD.BAL;
+
+  var saved = BAL.bug.missChance;
+  try {
+    BAL.bug.missChance = 0;
+    var zero = 0;
+    for (var i = 0; i < 3000; i++) if (E.rollBugMiss()) zero++;
+    ok('彩蛋：概率 0 时绝不失手', zero === 0, String(zero));
+
+    BAL.bug.missChance = 1;
+    var all = 0;
+    for (var j = 0; j < 3000; j++) if (E.rollBugMiss()) all++;
+    ok('彩蛋：概率 1 时每次都失手', all === 3000, String(all));
+
+    BAL.bug.missChance = 0.1;
+    var hits = 0;
+    for (var k = 0; k < 20000; k++) if (E.rollBugMiss()) hits++;
+    var rate = hits / 20000;
+    ok('彩蛋：默认约 10% 失手', rate > 0.08 && rate < 0.12, (rate * 100).toFixed(1) + '%');
+
+    BAL.bug.missChance = null;
+    ok('彩蛋：没配这个字段时不失手', E.rollBugMiss() === false);
+  } finally {
+    BAL.bug.missChance = saved;
+  }
+
+  /* 失手不能算「修好」：引擎侧的计数不能变 */
+  var s = E.newGame();
+  E.startProject(s, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+  var before = s.project.bugFixed || 0;
+  var realRandom = Math.random;
+  try {
+    BAL.bug.missChance = 1;
+    /* 模拟 UI 的流程：先问失手，没失手才调 squashBug */
+    if (!E.rollBugMiss()) E.squashBug(s, 1);
+    ok('彩蛋：失手时不算修好', (s.project.bugFixed || 0) === before,
+      String(s.project.bugFixed));
+    ok('彩蛋：失手时品质不变', E.bugBonusPct(s.project) === 0,
+      String(E.bugBonusPct(s.project)));
+  } finally {
+    BAL.bug.missChance = saved;
+    Math.random = realRandom;
+  }
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

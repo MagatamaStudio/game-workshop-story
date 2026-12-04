@@ -1289,7 +1289,10 @@ GD.DECLARATIONS_RETRY = [
       maxAlive: 3,         // 同时最多几只
       qualityPerBug: 0.4,  // 每只 +0.4% 品质
       maxBonus: 6,         // 一部作品最多 +6%
-      toughChance: 0.15    // 顽固 bug 的比例（要连点两下，但值两倍）
+      toughChance: 0.15,   // 顽固 bug 的比例（要连点两下，但值两倍）
+      /* 彩蛋：点下去有概率「没点中」。叫 BUG 的东西自己有点 BUG，很合理。
+       * 只是没修掉，虫子还在原地，不扣任何东西。 */
+      missChance: 0.10
     },
 
     /* 压货等档期：每多等一天，仓储与资金占用成本。

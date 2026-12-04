@@ -2035,6 +2035,16 @@
     return { tough: tough, hp: tough ? 2 : 1, worth: tough ? 2 : 1 };
   };
 
+  /* 彩蛋：点下去有没有「没点中」。
+   * 叫 BUG 的东西自己有点 BUG 很正常——只是这一下白点，虫子还在，
+   * 不扣品质、不消耗次数、也不会让它提前溜走。 */
+  E.rollBugMiss = function () {
+    var c = E.bugConf();
+    var chance = c.missChance == null ? 0 : c.missChance;
+    if (!(chance > 0)) return false;
+    return Math.random() < chance;
+  };
+
   /* 溜走一只：只记数，不扣东西 */
   E.escapeBug = function (s) {
     if (!s.project) return 0;
