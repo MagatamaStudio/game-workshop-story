@@ -97,3 +97,4 @@ docs/            设计文档与截图
 `v3` 是当前版本，也是默认分支。`v2` 是上一版，`v1-idle` 是很早的纯放置版，都还能玩。
 
 设计文档在 [docs/DESIGN-GDS.md](docs/DESIGN-GDS.md)，里面是更细的数值推导和取舍记录。
+[docs/DESIGN.md](docs/DESIGN.md) 是 v1 流水线版的设计，已归档，只对 `v1-idle` 分支有意义。
