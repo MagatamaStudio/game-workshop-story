@@ -1470,8 +1470,10 @@ UI.render = function () {
       '<span class="dev-cost">-$' + Math.round(burn).toLocaleString('en-US') + GD.I18N.T('ui.0181') +
       '</div>' +
       '<div class="bar"><i id="dev-bar" style="width:0%"></i></div>' +
-      '<div class="dev-meta">' +
-      GD.I18N.T('ui.0803') + '<b id="dev-days">' + c.days + '</b>' + GD.I18N.T('ui.0801') +
+      /* 受注只有两项，用 space-between 会被顶到两端，所以单独用 .contract 修饰成靠左紧排 */
+      '<div class="dev-meta contract">' +
+      '<span>' + GD.I18N.T('ui.0803') + '<b id="dev-days">' + c.days + '</b>' + GD.I18N.T('ui.0801') + '</span>' +
+      '<span class="sep">·</span>' +
       '<span id="dev-pct">0%</span>' +
       '</div>' +
       '<div class="dev-forecast">' +

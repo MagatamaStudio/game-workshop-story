@@ -469,6 +469,12 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   color: var(--dim2);
 }
 
+/* 受注只有「还剩 N 天」和百分比两项，space-between 会把它们顶到两头，
+ * 看着像中间空了一大块。靠左紧排即可。 */
+.dev-meta.contract { justify-content: flex-start; gap: 8px; }
+.dev-meta.contract b { color: var(--text); font-weight: 650; }
+.dev-meta.contract .sep { color: var(--dim2); }
+
 /* 垄断度：后期唯一的新目标 —— 看有没有压住全行业 */
 .dom-box {
   margin: 0 0 14px;
