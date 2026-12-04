@@ -3440,6 +3440,65 @@ function playOne(s, plan, choice) {
   var rejected = false;
   try { E.deserialize(JSON.stringify(wrong)); } catch (e) { rejected = true; }
   ok('版本不符：拒绝载入', rejected === true);
+
+  /* best 结构必须被校验：坏了会让「破纪录」每一部都误报 */
+  function deepCopy(o) { return JSON.parse(JSON.stringify(o)); }
+  var bestCases = [
+    { name: 'best=null', apply: function (x) { x.best = null; } },
+    { name: 'best={}', apply: function (x) { x.best = {}; } },
+    { name: 'best.cats=null', apply: function (x) { x.best = { total: 30, cats: null }; } },
+    { name: 'best.cats={}', apply: function (x) { x.best = { total: 30, cats: {} }; } },
+    { name: 'best 是数组', apply: function (x) { x.best = []; } },
+    { name: 'best.total 是 NaN', apply: function (x) { x.best.total = NaN; } }
+  ];
+  var bestBroken = [];
+  bestCases.forEach(function (c) {
+    var raw = deepCopy(JSON.parse(text));
+    c.apply(raw);
+    var back;
+    try { back = E.deserialize(JSON.stringify(raw)); }
+    catch (err) { bestBroken.push(c.name + ' 抛异常'); return; }
+    var b = back.best;
+    if (!b || typeof b.total !== 'number' || !isFinite(b.total) ||
+        !b.cats || typeof b.cats !== 'object' ||
+        ['code', 'script', 'art', 'audio'].some(function (k) { return !isFinite(b.cats[k]); })) {
+      bestBroken.push(c.name);
+    }
+  });
+  ok('存档：best 结构坏了也能修好', bestBroken.length === 0, bestBroken.join(', '));
+
+  /* 修好之后「破纪录」判断不能被带偏：新游戏 best 全 0 */
+  var zero = E.deserialize(JSON.stringify(Object.assign(deepCopy(JSON.parse(text)), { best: null })));
+  ok('存档：best 坏掉后归零，不会误报破纪录', zero.best.total === 0 &&
+    zero.best.cats.code === 0 && zero.best.cats.audio === 0,
+    JSON.stringify(zero.best));
+})();
+
+/* ---------- awardWins：按 won 数组数年度游戏 ---------- */
+(function () {
+  require('../js/engine.js');
+  var E = GD.Engine;
+
+  var s = E.newGame();
+  s.yearResults = [
+    { year: 1990, winner: null, won: ['goty', 'rpg'] },    // 夺冠
+    { year: 1991, winner: null, won: [] },                  // 没拿奖（旧实现会误算）
+    { year: 1992, winner: '对手', won: ['art'] },           // 对手夺 goty，玩家只拿画面
+    { year: 1993, winner: '对手', won: [] }
+  ];
+  ok('awardWins：只数真的拿到年度游戏的年份', E.awardWins(s) === 1, String(E.awardWins(s)));
+  ok('awardWins：只有画面的年份不算夺冠', E.awardWins(s) === 1);
+
+  /* 旧存档没有 won 数组：回退到 winner 语义 */
+  var legacy = E.newGame();
+  legacy.yearResults = [{ year: 1990, winner: null }, { year: 1991, winner: '对手' }];
+  ok('awardWins：老存档按 winner 兜底', E.awardWins(legacy) === 1, String(E.awardWins(legacy)));
+
+  /* 空数组 / 缺字段不崩 */
+  ok('awardWins：没有年度结果时是 0', E.awardWins(E.newGame()) === 0);
+  var weird = E.newGame();
+  weird.yearResults = [null, {}, { year: 1990 }];
+  ok('awardWins：异常条目不会崩，也不误算', E.awardWins(weird) === 0, String(E.awardWins(weird)));
 })();
 
 /* ---------- 垄断度（后期目标）与规模对品牌积累的影响 ---------- */

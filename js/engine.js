@@ -558,10 +558,21 @@
     return n;
   };
 
-  /* 拿过几次年度游戏（提名不算） */
+  /* 拿过几次年度游戏（提名不算）
+   * winner：settleAwards 里 `对手名` 表示对手赢，显式 null 表示玩家赢。
+   * 优先数 won 数组里的 goty（语义更直白），旧存档没有 won 才回退到 winner。
+   * 回退分支要求「显式 null」：字段缺失（undefined）不能当成夺冠，
+   * 否则残缺记录会被误算。 */
   E.awardWins = function (s) {
     var n = 0;
-    (s.yearResults || []).forEach(function (y) { if (!y.winner) n++; });
+    (s.yearResults || []).forEach(function (y) {
+      if (!y) return;
+      if (Array.isArray(y.won)) {
+        if (y.won.indexOf('goty') >= 0) n++;
+      } else if (y.winner === null) {
+        n++;
+      }
+    });
     return n;
   };
 
@@ -3570,6 +3581,19 @@
     if (!Array.isArray(s.yearRivalReleases)) s.yearRivalReleases = [];
     if (!Array.isArray(s.yearResults)) s.yearResults = [];
     if (s.phase === 'done' && !s.lastResult) s.phase = 'planning';
+
+    /* 历史最高分：结算的「破纪录」全靠它。存档里可能是 null / {} / 手改过的值，
+     * 不校验的话 prevBest 会兜底成 0，导致每一部都被判成破纪录、四项分全标高。 */
+    if (!s.best || typeof s.best !== 'object' || Array.isArray(s.best)) {
+      s.best = { total: 0, cats: { code: 0, script: 0, art: 0, audio: 0 } };
+    }
+    if (!s.best.cats || typeof s.best.cats !== 'object' || Array.isArray(s.best.cats)) {
+      s.best.cats = { code: 0, script: 0, art: 0, audio: 0 };
+    }
+    ['code', 'script', 'art', 'audio'].forEach(function (k) {
+      s.best.cats[k] = Math.round(clampNum(s.best.cats[k], 0, 99, 0));
+    });
+    s.best.total = Math.round(clampNum(s.best.total, 0, 40, 0));
 
     return s;
   };
