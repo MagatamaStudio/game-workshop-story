@@ -3853,6 +3853,41 @@ function playOne(s, plan, choice) {
   /* 不重建委托表：同一批委托、同一个 uid，才能排除随机浮动 */
   var payHigh = E.contractList(s3)[1].pay;
   ok('代工：报价不随粉丝变（断掉复利循环）', payLow === payHigh, payLow + ' vs ' + payHigh);
+  /* 定金：接单时先付工资开销，完工只结算毛利。
+   * 没有这一步的话，2002 年 8 人接 45 天的活中途要欠到 −$120 万，
+   * 而且接单前已经红了一个月的话，报酬还没到账就先破产。 */
+  var s4 = E.newGame();
+  s4.money = 5000;
+  var offer = null;
+  E.contractList(s4).forEach(function (o) { if (o.days === 45) offer = o; });
+  var idx4 = -1;
+  s4.contractOffers.forEach(function (o, i) { if (o.days === 45) idx4 = i; });
+  var moneyBefore = s4.money;
+  E.acceptContract(s4, idx4);
+  var dep = s4.project.contract.deposit;
+  ok('代工：接单时先付定金', dep > 0 && s4.money === moneyBefore + dep,
+    '定金 ' + Math.round(dep) + ' · 现金 ' + Math.round(s4.money));
+  ok('代工：定金不超过工期开销', dep <= offer.burn + 1, dep + ' vs ' + offer.burn);
+
+  var low = s4.money;
+  var g4 = 0;
+  while (s4.phase === 'developing' && g4++ < 500000) { E.tick(s4, 1 / 30); if (s4.money < low) low = s4.money; }
+  ok('代工：工期里现金不会欠成负数', low >= 0, '最低 ' + Math.round(low));
+  ok('代工：付完尾款后净赚', s4.money > moneyBefore, Math.round(moneyBefore) + ' → ' + Math.round(s4.money));
+
+  /* 最容易翻车的边界：接单前已经红了一个月，再接 45 天的活 */
+  var s5 = E.newGame();
+  s5.day = Math.ceil(24 * GD.BAL.daysPerYear / 30) * 30;
+  s5.tailMonth = Math.floor(s5.day / 30);
+  s5.money = 5000;
+  s5.brokeMonths = 1;
+  var idx5 = -1;
+  E.contractList(s5).forEach(function (o, i) { if (o.days === 45) idx5 = i; });
+  E.acceptContract(s5, idx5);
+  var g5 = 0;
+  while (s5.phase === "developing" && g5++ < 500000) E.tick(s5, 1 / 30);
+  ok('代工：已经欠一个月再靠代工也能活下来', s5.phase !== 'bankrupt', s5.phase);
+  ok('代工：活下来后现金转正', s5.money > 0, String(Math.round(s5.money)));
 })();
 
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');

@@ -2249,14 +2249,24 @@
     if (!o) return false;
 
     var pay = E.contractPay(s, o);
+    var burn = E.contractBurn(s, o);
     var days = o.days || 20;
     /* 工期按天数折算成秒：和正常开发用同一套进度推进，只是没有档位和事件 */
     var secs = days / (BAL.daysPerSecond * (E.timeSpeed(s) || 1));
 
+    /* 定金 = 工期内的工资开销，接单时先付给你。
+     * 不做这一步的话，报酬全在完工时才到账，而工资是天天在烧：
+     * 2002 年 8 人接 45 天的活，中途最深要欠到 −$120 万；
+     * 如果接单前已经红了一个月，还会在报酬到账前直接破产。
+     * 预付之后，工期里现金基本走平，完工只结算那 35% 毛利。 */
+    var deposit = Math.min(pay, burn);
+    s.money += deposit;
+    s.contractDeposit = (s.contractDeposit || 0) + deposit;
+
     s.project = {
       contract: {
         uid: o.uid, client: o.client, genre: o.genre, theme: o.theme,
-        days: days, pay: pay
+        days: days, pay: pay, deposit: deposit
       },
       baseDuration: Math.max(1, secs),
       elapsed: 0, progress: 0, mode: 'normal', modeQSum: 0, crunchTime: 0,
@@ -2282,14 +2292,19 @@
     var c = s.project && s.project.contract;
     if (!c) return null;
     var pay = c.pay || 0;
-    s.money += pay;
-    s.totalEarned += pay;
+    var deposit = c.deposit || 0;
+    /* 定金在接单时已经付过，这里只结算尾款（= 报酬 − 定金）。
+     * 定金最多等于工资开销，所以尾款就是那部分毛利。 */
+    var rest = pay - deposit;
+    s.money += rest;
+    s.totalEarned += rest;
 
     /* 【改后】不给粉丝、不给经验：这两个是第一版复利循环的燃料。
      * 代工就是拿时间换现金，不该带来任何成长。 */
     s.contractDone = (s.contractDone || 0) + 1;
     s.lastContractDay = s.day;
-    var res = { client: c.client, genre: c.genre, theme: c.theme, days: c.days, pay: pay, fans: 0 };
+    var res = { client: c.client, genre: c.genre, theme: c.theme, days: c.days,
+      pay: pay, deposit: deposit, rest: rest, fans: 0 };
 
     s.project = null;
     s.review = null;

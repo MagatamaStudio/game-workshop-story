@@ -818,8 +818,9 @@ UI.render = function () {
     if (s.lastContract && ui.lastContract !== s.lastContract) {
       var lc = s.lastContract;
       ui.lastContract = lc;
+      /* 定金接单时已经付过，这里只说尾款，别说成整笔收入 */
       UI.toast(GD.I18N.T('ui.0808') + esc(lc.client) + ' · ' +
-        GD.I18N.T('ui.0809') + money(lc.pay));
+        GD.I18N.T('ui.0811') + money(lc.rest == null ? lc.pay : lc.rest));
       GD.SFX.coin();
     }
 
