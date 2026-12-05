@@ -3814,16 +3814,36 @@ function playOne(s, plan, choice) {
   s.day += 200;
   ok('代工：冷却结束后恢复出单', E.contractList(s).length === 3, String(E.contractList(s).length));
 
-  /* 报酬锚定救援金：30 天的一单约等于一份救援金 */
+  /* 报酬跟开销挂钩：任何年代、任何团队都要有正毛利。
+   * 曾经锚在救援金上，结果 1984–1996 年全是巨亏 ——
+   * 开销 = 日薪 × prodMult（1990 年代涨几十倍），救援金只跟通胀涨 2.8 倍。 */
   var s2 = E.newGame();
   s2.money = 5000;
   var l = E.contractList(s2);
   var d30 = null;
   for (var i = 0; i < l.length; i++) if (l[i].days === 30) d30 = l[i];
-  var rescue = GD.BAL.rescue * E.inflation(s2);
-  ok('代工：30 天一单约等于一份救援金',
-    Math.abs(d30.pay / rescue - 1) < 0.15,
-    '报酬 ' + d30.pay + ' vs 救援金 ' + Math.round(rescue));
+  var markup = GD.BAL.contract.markup;
+  ok('代工：报酬 = 开销 × markup',
+    Math.abs(d30.pay / d30.burn / markup - 1) < 0.15,
+    '报酬 ' + d30.pay + ' / 开销 ' + d30.burn + ' = ' + (d30.pay / d30.burn).toFixed(2));
+  ok('代工：单笔必赚', d30.net > 0, '净 ' + d30.net);
+
+  /* 跨年代、跨团队都不能亏 —— 第一版就是在这里翻车的 */
+  var bad = [];
+  [0, 6, 12, 18, 24, 30].forEach(function (yr) {
+    [3, 5, 8].forEach(function (n) {
+      var x = E.newGame();
+      x.day = yr * GD.BAL.daysPerYear;
+      var ids = [];
+      for (var k = 0; k < n; k++) ids.push(GD.FOUNDERS[k % GD.FOUNDERS.length]);
+      x.staff = ids.map(function (id) { return E.makeStaff(id); });
+      x.seats = n; x.money = 5000;
+      E.contractList(x).forEach(function (o) {
+        if (o.net <= 0) bad.push((1972 + yr) + '年' + n + '人/' + o.days + '天 净' + o.net);
+      });
+    });
+  });
+  ok('代工：所有年代 × 所有团队规模都不亏', bad.length === 0, bad.slice(0, 3).join(' · '));
 
   /* 不给粉丝 → 报价不再随粉丝自我放大 */
   var s3 = E.newGame();

@@ -2161,16 +2161,18 @@
    * 第一版是 pay = 天 × prodMult × (0.6×工资 + 固定)，再乘粉丝 ——
    * 粉丝项形成了复利（接单 → 粉丝 → 报价更高 → 更多粉丝），这是 45 倍的根因。
    * 现在报价只随通胀涨，代工本身不涨声望也不涨粉丝，所以不会自我放大。 */
+  /* 报价 = 工期内的工资开销 × markup × 声望加成 × 浮动。
+   * 曾经锚在救援金上（救援金 × 工期/30），结果 1984–1996 年全是巨亏：
+   * 开销 = 日薪 × prodMult，prodMult 在 1990 年代涨到几十倍，而救援金只跟通胀涨。
+   * 改成跟开销挂钩后，任何年代、任何团队规模都是 35% 毛利，不会出现「越穷越亏」的陷阱。 */
   E.contractPay = function (s, o) {
     var c = E.contractConf();
     if (!o) return 0;
-    var infl = E.inflation(s);
-    var rescue = (BAL.rescue || 0) * infl;
-    /* 30 天的一单 ≈ 一份救援金；18 天约 0.6 份，45 天约 1.5 份 */
-    var base = rescue * ((o.days || 30) / 30);
+    var burn = E.contractBurn(s, o);
+    var markup = (typeof c.markup === 'number') ? c.markup : 1.35;
     var rep = 1 + Math.max(0, s.rep || 0) * (c.repBonus || 0);
     var jitter = 1 + (o.jitter || 0);
-    return Math.round(base * rep * jitter);
+    return Math.round(burn * markup * rep * jitter);
   };
 
   /* 【改后】只有「没钱」且「距上次接单够久」时才出单。
