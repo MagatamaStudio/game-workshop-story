@@ -3785,5 +3785,105 @@ function playOne(s, plan, choice) {
   }
 })();
 
+
+
+
+/* ---------- 贷款（替换白给救援金） ---------- */
+(function () {
+  var E = GD.Engine, BAL = GD.BAL;
+  var s = E.newGame();
+  s.money = 5000;
+  var amt = E.loanAvailable(s);
+  ok('贷款：没钱时可借 ' + Math.round(BAL.loan.amount * E.inflation(s)), amt === Math.round(BAL.loan.amount * E.inflation(s)), String(amt));
+  ok('贷款：有钱时借不到', (function () { var x = E.newGame(); x.money = 500000; return E.loanAvailable(x) === 0; })());
+
+  ok('贷款：可以借', E.takeLoan(s) === true);
+  ok('贷款：现金增加借款额', Math.round(s.money) === 5000 + amt, String(Math.round(s.money)));
+  ok('贷款：欠款含利息', s.loan === Math.round(amt * (1 + BAL.loan.interestRate)), String(s.loan));
+  ok('贷款：期数正确', s.loanLeft === BAL.loan.months, String(s.loanLeft));
+  ok('贷款：有欠款时不能再借', E.loanAvailable(s) === 0 && E.takeLoan(s) === false);
+
+  var inst = E.loanInstallment(s);
+  ok('贷款：月供 = 欠款 / 剩余期数', inst === Math.round(s.loan / s.loanLeft), String(inst));
+
+  var before = s.loan;
+  s.day += 30;
+  E.settleMonths(s);
+  ok('贷款：过一个月扣一期', s.loan < before && s.loanLeft === BAL.loan.months - 1,
+    '欠 ' + s.loan + ' 剩 ' + s.loanLeft);
+  ok('贷款：已还金额累加', s.loanPaid > 0, String(s.loanPaid));
+
+  s.day += 30 * 20;
+  E.settleMonths(s);
+  ok('贷款：还满后清零', s.loan === 0 && s.loanLeft === 0, s.loan + ' / ' + s.loanLeft);
+  ok('贷款：还清总额 = 本金 + 利息', s.loanPaid === Math.round(amt * (1 + BAL.loan.interestRate)),
+    String(s.loanPaid));
+
+  /* 破产清债 */
+  var s2 = E.newGame();
+  s2.money = 5000; E.takeLoan(s2);
+  s2.phase = 'bankrupt';
+  E.newCompany(s2, 'makemoney');
+  ok('贷款：破产后欠款清零', s2.loan === 0 && s2.loanLeft === 0, String(s2.loan));
+
+  /* 存档往返 */
+  var s3 = E.newGame();
+  s3.money = 5000; E.takeLoan(s3);
+  var back = E.deserialize(E.serialize(s3));
+  ok('贷款：存档往返保住欠款', back.loan === s3.loan && back.loanLeft === s3.loanLeft,
+    back.loan + ' / ' + back.loanLeft);
+  var old = E.newGame();
+  delete old.loan; delete old.loanLeft;
+  var oldBack = E.deserialize(E.serialize(old));
+  ok('贷款：老存档缺字段补 0 不崩', oldBack.loan === 0 && oldBack.loanLeft === 0);
+})();
+
+/* ---------- 受注（改后：门控 + 冷却 + 不给粉丝） ---------- */
+(function () {
+  var E = GD.Engine;
+  var s = E.newGame();
+  ok('受注：有钱时不出单', E.contractList(s).length === 0, String(E.contractList(s).length));
+  ok('受注：contractReady 为假', E.contractReady(s) === false);
+
+  s.money = 5000;
+  ok('受注：没钱时出 3 单', E.contractList(s).length === 3, String(E.contractList(s).length));
+
+  var fans0 = s.fans || 0;
+  var xp0 = s.staff[0].xp;
+  E.acceptContract(s, 0);
+  var guard = 0;
+  while (s.phase === 'developing' && guard++ < 50000) E.tick(s, 1 / 30);
+  ok('受注：完工回到企划', s.phase === 'planning', s.phase);
+  ok('受注：不给粉丝', (s.fans || 0) === fans0, fans0 + ' → ' + (s.fans || 0));
+  ok('受注：不给经验', s.staff[0].xp === xp0, xp0 + ' → ' + s.staff[0].xp);
+  ok('受注：记下接单日', typeof s.lastContractDay === 'number' && s.lastContractDay > 0,
+    String(s.lastContractDay));
+
+  s.money = 5000;
+  ok('受注：冷却期内不出单', E.contractList(s).length === 0, String(E.contractList(s).length));
+  s.day += 200;
+  ok('受注：冷却结束后恢复出单', E.contractList(s).length === 3, String(E.contractList(s).length));
+
+  /* 报酬锚定救援金：30 天的一单约等于一份救援金 */
+  var s2 = E.newGame();
+  s2.money = 5000;
+  var l = E.contractList(s2);
+  var d30 = null;
+  for (var i = 0; i < l.length; i++) if (l[i].days === 30) d30 = l[i];
+  var rescue = GD.BAL.rescue * E.inflation(s2);
+  ok('受注：30 天一单约等于一份救援金',
+    Math.abs(d30.pay / rescue - 1) < 0.15,
+    '报酬 ' + d30.pay + ' vs 救援金 ' + Math.round(rescue));
+
+  /* 不给粉丝 → 报价不再随粉丝自我放大 */
+  var s3 = E.newGame();
+  s3.money = 5000;
+  var payLow = E.contractList(s3)[1].pay;
+  s3.fans = 2000000;
+  /* 不重建委托表：同一批委托、同一个 uid，才能排除随机浮动 */
+  var payHigh = E.contractList(s3)[1].pay;
+  ok('受注：报价不随粉丝变（断掉复利循环）', payLow === payHigh, payLow + ' vs ' + payHigh);
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);
