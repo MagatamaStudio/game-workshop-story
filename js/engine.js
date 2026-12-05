@@ -733,6 +733,7 @@
       timer: 0,
       totalEarned: 0,
       rescued: 0,
+      lastContractDay: null,
       tailMonth: 0,
       tailTotal: 0,
       awards: [],
@@ -1941,6 +1942,8 @@
 
   E.setMode = function (s, mode) {
     if (s.phase !== 'developing' || !s.project) return false;
+    /* 外包活没有档位：工期和报酬在接单时就定死了 */
+    if (s.project.contract) return false;
     if (!BAL.modes[mode]) return false;
     s.project.mode = mode;
     return true;
@@ -2140,6 +2143,162 @@
     s.review = computeReview(s);
     s.phase = 'review';
     s.timer = 0;
+  };
+
+  /* ---------------- 受注（接外包活） ----------------
+   * 企划期能接一单：花掉固定天数，换一笔现金。
+   * 不产出版权、不进作品集、不算解锁进度、不参与奖项与垄断度 ——
+   * 它是「没钱又不想点救援金」时的一条正经路，不是第二套主循环。 */
+
+  E.contractConf = function () {
+    return (BAL && BAL.contract) || {};
+  };
+
+  /* 报价 = 工期 × prodMult × (teamShare × 日薪合计 + payFlat × 通胀)
+   * 再乘声望与粉丝的加成。故意让「跟团队无关」那一项占大头 ——
+   * 所以人越多，同一单越可能亏（工资涨了，报价只报销一部分）。 */
+  /* 【改后】报酬锚定救援金量级，不再跟工资/粉丝挂钩。
+   * 第一版是 pay = 天 × prodMult × (0.6×工资 + 固定)，再乘粉丝 ——
+   * 粉丝项形成了复利（接单 → 粉丝 → 报价更高 → 更多粉丝），这是 45 倍的根因。
+   * 现在报价只随通胀涨，受注本身不涨声望也不涨粉丝，所以不会自我放大。 */
+  E.contractPay = function (s, o) {
+    var c = E.contractConf();
+    if (!o) return 0;
+    var infl = E.inflation(s);
+    var rescue = (BAL.rescue || 0) * infl;
+    /* 30 天的一单 ≈ 一份救援金；18 天约 0.6 份，45 天约 1.5 份 */
+    var base = rescue * ((o.days || 30) / 30);
+    var rep = 1 + Math.max(0, s.rep || 0) * (c.repBonus || 0);
+    var jitter = 1 + (o.jitter || 0);
+    return Math.round(base * rep * jitter);
+  };
+
+  /* 【改后】只有「没钱」且「距上次接单够久」时才出单。
+   * 单靠「没钱」挡不住：玩家可以故意把钱花光再来刷，所以要叠冷却。 */
+  E.contractReady = function (s) {
+    if (!s || s.phase !== 'planning') return false;
+    if (!E.needRescue(s)) return false;
+    var c = E.contractConf();
+    var gap = c.cooldownDays || 180;
+    var last = (s.lastContractDay == null) ? -1e9 : s.lastContractDay;
+    return (s.day - last) >= gap;
+  };
+
+  /* 这一单大概要烧掉多少工资（给你判断划不划算） */
+  E.contractBurn = function (s, o) {
+    if (!o) return 0;
+    return Math.round(E.teamSalary(s) * (o.days || 0) * E.prodMult(s));
+  };
+
+  /* 换一批委托：按「每 refreshDays 天」滚动，用天数做种，同一档期内不会乱跳 */
+  E.contractOffers = function (s) {
+    var c = E.contractConf();
+    if (!c.refreshDays) return [];
+    /* 【改后】不满足「没钱 + 冷却已过」就不发单 */
+    if (!E.contractReady(s)) return [];
+    if (!Array.isArray(s.contractOffers)) s.contractOffers = [];
+    var slot = Math.floor((s.day || 0) / c.refreshDays);
+    if (s.contractSlot !== slot || s.contractOffers.length === 0) {
+      s.contractSlot = slot;
+      s.contractOffers = [];
+      var days = c.days || [20];
+      var n = c.offers || 3;
+      for (var i = 0; i < n; i++) {
+        var d = days[i % days.length];
+        var g = E.availableGenres(s);
+        var genre = g[(slot * 3 + i * 7) % g.length].id;
+        var themes = E.availableThemes(s, genre);
+        var theme = themes[(slot + i * 5) % themes.length].id;
+        var clients = GD.CONTRACT_CLIENTS || ['客户'];
+        s.contractOffers.push({
+          uid: slot + '-' + i,
+          client: clients[(slot * 5 + i * 3) % clients.length],
+          genre: genre,
+          theme: theme,
+          days: d,
+          jitter: (Math.random() * 2 - 1) * (c.payJitter || 0)
+        });
+      }
+    }
+    return s.contractOffers;
+  };
+
+  /* 带算好金额的列表，给界面用 */
+  E.contractList = function (s) {
+    var list = E.contractOffers(s);
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i];
+      var pay = E.contractPay(s, o);
+      var burn = E.contractBurn(s, o);
+      out.push({
+        index: i, uid: o.uid, client: o.client, genre: o.genre, theme: o.theme,
+        days: o.days, pay: pay, burn: burn, net: pay - burn,
+        worth: pay > burn
+      });
+    }
+    return out;
+  };
+
+  E.acceptContract = function (s, idx) {
+    if (s.phase !== 'planning') return false;
+    var list = E.contractOffers(s);
+    var o = list[idx];
+    if (!o) return false;
+
+    var pay = E.contractPay(s, o);
+    var days = o.days || 20;
+    /* 工期按天数折算成秒：和正常开发用同一套进度推进，只是没有档位和事件 */
+    var secs = days / (BAL.daysPerSecond * (E.timeSpeed(s) || 1));
+
+    s.project = {
+      contract: {
+        uid: o.uid, client: o.client, genre: o.genre, theme: o.theme,
+        days: days, pay: pay
+      },
+      baseDuration: Math.max(1, secs),
+      elapsed: 0, progress: 0, mode: 'normal', modeQSum: 0, crunchTime: 0,
+      eventQualityPct: 0, salesPct: 0, eventsDone: 0, microDone: 0,
+      bugFixed: 0, bugUnits: 0, bugEscaped: 0, quality: 0,
+      cost: 0, sequel: null, coop: null, scale: E.scale('small'),
+      debut: false, log: [], logAt: 999, logKeys: []
+    };
+    /* 从可接列表里拿走，避免重复接同一单 */
+    list.splice(idx, 1);
+
+    s.event = null;
+    s.review = null;
+    s.sales = null;
+    s.timer = 0;
+    s.phase = 'developing';
+    return true;
+  };
+
+  /* 完成一单：给钱、给一点粉丝和经验，然后回到企划。
+   * 不进 history —— 外包不是你的作品。 */
+  E.finishContract = function (s) {
+    var c = s.project && s.project.contract;
+    if (!c) return null;
+    var pay = c.pay || 0;
+    s.money += pay;
+    s.totalEarned += pay;
+
+    /* 【改后】不给粉丝、不给经验：这两个是第一版复利循环的燃料。
+     * 受注就是拿时间换现金，不该带来任何成长。 */
+    s.contractDone = (s.contractDone || 0) + 1;
+    s.lastContractDay = s.day;
+    var res = { client: c.client, genre: c.genre, theme: c.theme, days: c.days, pay: pay, fans: 0 };
+
+    s.project = null;
+    s.review = null;
+    s.sales = null;
+    s.event = null;
+    s.micro = null;
+    s.release = null;
+    s.timer = 0;
+    s.phase = 'planning';
+    s.lastContract = res;
+    return res;
   };
 
   /* ---------------- 档期 ---------------- */
@@ -2487,7 +2646,24 @@
     }
   }
 
-    if (s.phase === 'developing') {
+    if (s.phase === 'developing' && s.project && s.project.contract) {
+      /* 外包活：只有进度、只有烧钱，没有事件/小决定/捉虫 —— 它就是个工期 */
+      s.project.elapsed += dt;
+      s.project.progress += dt / s.project.baseDuration;
+      s.day += dt * BAL.daysPerSecond * E.timeSpeed(s);
+
+      var cburn = E.teamSalary(s) * BAL.daysPerSecond * dt * E.prodMult(s);
+      s.money -= cburn;
+      s.project.cost += cburn;
+
+      if (s.project.progress >= 1) {
+        s.project.progress = 1;
+        var cres = E.finishContract(s);
+        if (cres) out.push({ type: 'contractDone', data: cres });
+      }
+    }
+
+    else if (s.phase === 'developing') {
       var mode = BAL.modes[s.project.mode] || BAL.modes.normal;
 
       s.project.elapsed += dt;
@@ -2812,6 +2988,9 @@
     return s.phase === 'planning' && s.money < 20000;
   };
 
+  /* 白给一笔救命钱。改成贷款（借 300k、还 360k、分 12 期）的方案
+   * 在实验分支里做过并测过，balance 六种打法完全不变，说明它不是平衡杠杆，
+   * 收益不足以抵消多出来的债务状态。设计留在设计文档 §13，这里保持白给。 */
   E.rescue = function (s) {
     if (!E.needRescue(s)) return false;
     s.money += BAL.rescue * E.inflation(s);

@@ -3785,5 +3785,55 @@ function playOne(s, plan, choice) {
   }
 })();
 
+
+
+
+/* ---------- 受注（改后：门控 + 冷却 + 不给粉丝） ---------- */
+(function () {
+  var E = GD.Engine;
+  var s = E.newGame();
+  ok('受注：有钱时不出单', E.contractList(s).length === 0, String(E.contractList(s).length));
+  ok('受注：contractReady 为假', E.contractReady(s) === false);
+
+  s.money = 5000;
+  ok('受注：没钱时出 3 单', E.contractList(s).length === 3, String(E.contractList(s).length));
+
+  var fans0 = s.fans || 0;
+  var xp0 = s.staff[0].xp;
+  E.acceptContract(s, 0);
+  var guard = 0;
+  while (s.phase === 'developing' && guard++ < 50000) E.tick(s, 1 / 30);
+  ok('受注：完工回到企划', s.phase === 'planning', s.phase);
+  ok('受注：不给粉丝', (s.fans || 0) === fans0, fans0 + ' → ' + (s.fans || 0));
+  ok('受注：不给经验', s.staff[0].xp === xp0, xp0 + ' → ' + s.staff[0].xp);
+  ok('受注：记下接单日', typeof s.lastContractDay === 'number' && s.lastContractDay > 0,
+    String(s.lastContractDay));
+
+  s.money = 5000;
+  ok('受注：冷却期内不出单', E.contractList(s).length === 0, String(E.contractList(s).length));
+  s.day += 200;
+  ok('受注：冷却结束后恢复出单', E.contractList(s).length === 3, String(E.contractList(s).length));
+
+  /* 报酬锚定救援金：30 天的一单约等于一份救援金 */
+  var s2 = E.newGame();
+  s2.money = 5000;
+  var l = E.contractList(s2);
+  var d30 = null;
+  for (var i = 0; i < l.length; i++) if (l[i].days === 30) d30 = l[i];
+  var rescue = GD.BAL.rescue * E.inflation(s2);
+  ok('受注：30 天一单约等于一份救援金',
+    Math.abs(d30.pay / rescue - 1) < 0.15,
+    '报酬 ' + d30.pay + ' vs 救援金 ' + Math.round(rescue));
+
+  /* 不给粉丝 → 报价不再随粉丝自我放大 */
+  var s3 = E.newGame();
+  s3.money = 5000;
+  var payLow = E.contractList(s3)[1].pay;
+  s3.fans = 2000000;
+  /* 不重建委托表：同一批委托、同一个 uid，才能排除随机浮动 */
+  var payHigh = E.contractList(s3)[1].pay;
+  ok('受注：报价不随粉丝变（断掉复利循环）', payLow === payHigh, payLow + ' vs ' + payHigh);
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);
