@@ -431,15 +431,34 @@ function playOne(s, plan, choice) {
   ok('在制项目已清空', s.project === null);
 })();
 
-/* ---------- 救援 ---------- */
+/* ---------- 开不了工的判定（救援金删掉后由代工兜底） ---------- */
 (function () {
   var s = E.newGame();
   s.history = [{ total: 30 }];   // 跳过首部免费，才测得到授权费
   s.money = 1000;
-  ok('没钱时提示救援', E.needRescue(s) === true);
+  ok('没钱时判定为开不了工', E.cantStart(s) === true);
   ok('没钱不能立项', E.startProject(s, s.plan) === false);
-  ok('可以预支', E.rescue(s) === true && s.money >= BAL.license);
-  ok('有钱时不需要救援', E.needRescue(s) === false);
+  ok('救援金已经删掉', typeof E.rescue === 'undefined');
+  ok('没钱时能接代工', E.contractList(s).length > 0);
+
+  /* 关键回归：钱卡在 2 万和授权费之间时，过去三条路全断（死锁） */
+  var stuckCases = [];
+  [[24, 30000], [30, 30000], [30, 20000], [30, 44000]].forEach(function (c) {
+    var x = E.newGame();
+    x.day = c[0] * GD.BAL.daysPerYear;
+    x.money = c[1];
+    x.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
+    var lic = E.startLicense(x);
+    if (c[1] < lic && E.contractList(x).length === 0) {
+      stuckCases.push((1972 + c[0]) + '年 $' + c[1] + '/授权' + lic);
+    }
+  });
+  ok('钱卡在授权费以下时不会死锁', stuckCases.length === 0, stuckCases.join(' · '));
+
+  /* 有钱了就不该再出单 */
+  var y = E.newGame();
+  y.money = 5000000;
+  ok('有钱时不需要代工', E.contractList(y).length === 0 && E.cantStart(y) === false);
 })();
 
 /* ---------- 连打 5 部 ---------- */
@@ -3795,6 +3814,9 @@ function playOne(s, plan, choice) {
   ok('代工：有钱时不出单', E.contractList(s).length === 0, String(E.contractList(s).length));
   ok('代工：contractReady 为假', E.contractReady(s) === false);
 
+  /* 第一部免授权费，所以给个历史作品才会真的「付不起」 */
+  s.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
+  s.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
   s.money = 5000;
   ok('代工：没钱时出 3 单', E.contractList(s).length === 3, String(E.contractList(s).length));
 
@@ -3809,15 +3831,15 @@ function playOne(s, plan, choice) {
   ok('代工：记下接单日', typeof s.lastContractDay === 'number' && s.lastContractDay > 0,
     String(s.lastContractDay));
 
-  s.money = 5000;
-  ok('代工：冷却期内不出单', E.contractList(s).length === 0, String(E.contractList(s).length));
-  s.day += 200;
-  ok('代工：冷却结束后恢复出单', E.contractList(s).length === 3, String(E.contractList(s).length));
+  /* 冷却已取消：实测有无冷却都只能接 55 单（门控本身就是硬上限），
+   * 而冷却期内会让人无路可走，反而制造死锁。 */
+  ok('代工：冷却字段已移除', GD.BAL.contract.cooldownDays === undefined);
 
   /* 报酬跟开销挂钩：任何年代、任何团队都要有正毛利。
    * 曾经锚在救援金上，结果 1984–1996 年全是巨亏 ——
    * 开销 = 日薪 × prodMult（1990 年代涨几十倍），救援金只跟通胀涨 2.8 倍。 */
   var s2 = E.newGame();
+  s2.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
   s2.money = 5000;
   var l = E.contractList(s2);
   var d30 = null;
@@ -3838,6 +3860,7 @@ function playOne(s, plan, choice) {
       for (var k = 0; k < n; k++) ids.push(GD.FOUNDERS[k % GD.FOUNDERS.length]);
       x.staff = ids.map(function (id) { return E.makeStaff(id); });
       x.seats = n; x.money = 5000;
+      x.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
       E.contractList(x).forEach(function (o) {
         if (o.net <= 0) bad.push((1972 + yr) + '年' + n + '人/' + o.days + '天 净' + o.net);
       });
@@ -3847,6 +3870,7 @@ function playOne(s, plan, choice) {
 
   /* 不给粉丝 → 报价不再随粉丝自我放大 */
   var s3 = E.newGame();
+  s3.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
   s3.money = 5000;
   var payLow = E.contractList(s3)[1].pay;
   s3.fans = 2000000;
@@ -3857,6 +3881,7 @@ function playOne(s, plan, choice) {
    * 没有这一步的话，2002 年 8 人接 45 天的活中途要欠到 −$120 万，
    * 而且接单前已经红了一个月的话，报酬还没到账就先破产。 */
   var s4 = E.newGame();
+  s4.history = [{ genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }];
   s4.money = 5000;
   var offer = null;
   E.contractList(s4).forEach(function (o) { if (o.days === 45) offer = o; });
@@ -3879,6 +3904,7 @@ function playOne(s, plan, choice) {
   var s5 = E.newGame();
   s5.day = Math.ceil(24 * GD.BAL.daysPerYear / 30) * 30;
   s5.tailMonth = Math.floor(s5.day / 30);
+  s5.history = [{ genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }];
   s5.money = 5000;
   s5.brokeMonths = 1;
   var idx5 = -1;

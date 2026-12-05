@@ -2177,13 +2177,13 @@
 
   /* 【改后】只有「没钱」且「距上次接单够久」时才出单。
    * 单靠「没钱」挡不住：玩家可以故意把钱花光再来刷，所以要叠冷却。 */
+  /* 只有「开不了工」时才出单。
+   * 曾经还叠了一层 180 天冷却，后来发现它完全无效（实测有无冷却都只能接 55 单，
+   * 因为「钱一到能开工就没单」这个门控本身就是硬上限），
+   * 却会在冷却期内让人无路可走 —— 所以去掉了。 */
   E.contractReady = function (s) {
     if (!s || s.phase !== 'planning') return false;
-    if (!E.needRescue(s)) return false;
-    var c = E.contractConf();
-    var gap = c.cooldownDays || 180;
-    var last = (s.lastContractDay == null) ? -1e9 : s.lastContractDay;
-    return (s.day - last) >= gap;
+    return E.cantStart(s);
   };
 
   /* 这一单大概要烧掉多少工资（给你判断划不划算） */
@@ -3001,18 +3001,28 @@
     return true;
   };
 
-  E.needRescue = function (s) {
-    return s.phase === 'planning' && s.money < 20000;
+  /* ---------------- 「开不了工」的判定 ----------------
+   * 救援金删掉之后，代工是唯一的出路，所以判定必须用「付不起授权费」，
+   * 而不能用「现金少于 2 万」。授权费从 1990 年起就是 2.6 万～4.5 万，
+   * 钱卡在 2 万和授权费之间时：立项不行、救援金不出现、代工也不出现 ——
+   * 而企划期不推进日历，玩家会永远卡死在这一屏。 */
+  E.startLicense = function (s) {
+    var plan = (s && s.plan) || {};
+    var plat = E.planPlatform(s, plan);
+    var lic = plat.license * E.bonusMul(s, 'license');
+    /* 第一部作品免授权费，和 startProject 保持一致 */
+    if (!(s.history || []).length) lic = 0;
+    return Math.round(lic);
   };
 
-  /* 白给一笔救命钱。改成贷款（借 300k、还 360k、分 12 期）的方案
-   * 在实验分支里做过并测过，balance 六种打法完全不变，说明它不是平衡杠杆，
-   * 收益不足以抵消多出来的债务状态。设计留在设计文档 §13，这里保持白给。 */
-  E.rescue = function (s) {
-    if (!E.needRescue(s)) return false;
-    s.money += BAL.rescue * E.inflation(s);
-    s.rescued++;
-    return true;
+  E.cantStart = function (s) {
+    if (!s || s.phase !== 'planning') return false;
+    return s.money < E.startLicense(s);
+  };
+
+  /* 兼容旧名字（代工的门控还在用） */
+  E.needRescue = function (s) {
+    return E.cantStart(s);
   };
 
   /* ---------------- 破产与新公司 ----------------

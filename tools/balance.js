@@ -282,9 +282,19 @@ function playOnce(seed, strat) {
       s.__gOpen = E.availableGenres(s).length;
       s.plan = pickPlan(s, strat);
       if (!E.startProject(s, s.plan)) {
-        if (E.rescue(s)) { bankrupt++; }
-        else { stuck = 'poor'; break; }
-        if (!E.startProject(s, s.plan)) { stuck = 'poor2'; break; }
+        /* 救援金删掉后，没钱只能接代工。
+         * 注意：接单后必须让代工真正做完再立项 —— 直接 startProject 会覆盖掉
+         * s.project，等于白拿了定金却不用干活。 */
+        if (E.contractList(s).length && E.acceptContract(s, 0)) {
+          bankrupt++;
+          var cg = 0;
+          while (s.phase === 'developing' && s.project && s.project.contract && cg++ < 500000) {
+            E.tick(s, 1 / 30);
+          }
+          if (s.phase === 'bankrupt') continue;
+          s.plan = pickPlan(s, strat);
+          if (!E.startProject(s, s.plan)) { stuck = 'poor2'; break; }
+        } else { stuck = 'poor'; break; }
       }
       platformUse[s.plan.platform] = (platformUse[s.plan.platform] || 0) + 1;
       /* 打法指定了开发档位（比如「小型打磨」），立项后立刻切过去 */

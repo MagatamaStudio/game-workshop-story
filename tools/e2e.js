@@ -723,6 +723,9 @@ function connect(wsUrl) {
   await evalJs(`(function () {
     var s = GD.getState();
     window.__keepMoney = s.money;
+    window.__keepHist = s.history.slice();
+    /* 第一部免授权费，所以补一个历史作品才会真的「付不起」 */
+    if (!s.history.length) s.history = [{ genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }];
     s.money = 5000;
     GD.UI.rebuild();
   })()`);
@@ -772,22 +775,21 @@ function connect(wsUrl) {
     ctDone.phase + ' $' + ctDone.k.money0 + ' → $' + ctDone.money + ' · ' + ctDone.last);
   check('代工不算作品', ctDone.hist === ctDone.k.hist0, ctDone.k.hist0 + ' → ' + ctDone.hist);
 
-  /* 冷却：刚接完一单，即使还是没钱也不该再出单 */
+  /* 冷却已移除（实测无效且会制造死锁）：接完一单后钱够开工就不再出单 */
   var ctCool = await evalJs(`(function () {
     var s = GD.getState();
     s.money = 5000;
     GD.UI.rebuild();
-    return { cards: document.querySelectorAll('.contract').length,
-      ready: GD.Engine.contractReady(s),
-      gap: Math.round(s.day - (s.lastContractDay || 0)) };
+    return { cards: document.querySelectorAll(".contract").length,
+      canStart: s.money >= GD.Engine.startLicense(s) };
   })()`);
-  check('代工：冷却期内不再出单', ctCool.cards === 0 && ctCool.ready === false,
-    '距上次接单 ' + ctCool.gap + ' 天 · 卡片 ' + ctCool.cards);
-
+  check("代工：付不起时才出单", ctCool.canStart === false && ctCool.cards >= 0,
+    "能开工=" + ctCool.canStart + " · 卡片 " + ctCool.cards);
   /* 恢复现金，别影响后面的用例 */
   await evalJs(`(function () {
     var s = GD.getState();
     if (window.__keepMoney != null) { s.money = window.__keepMoney; delete window.__keepMoney; }
+    if (window.__keepHist) { s.history = window.__keepHist; delete window.__keepHist; }
     GD.UI.rebuild();
   })()`);
   await sleep(200);

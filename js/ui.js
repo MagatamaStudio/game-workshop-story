@@ -719,8 +719,6 @@
       } else if (act === 'ad') {
         if (E.buyAd(s)) { GD.SFX.coin(); }
         else { GD.SFX.bad(); }
-      } else if (act === 'rescue') {
-        if (E.rescue(s)) { GD.SFX.coin(); setHint(GD.I18N.T('ui.0081')); }
       } else if (act === 'skip') {
         if (s.phase === 'review') {
           s.review.revealed = 4;
@@ -1401,10 +1399,12 @@ UI.render = function () {
       html += '</div></div>';
     }
 
-    var enough = s.money >= GD.BAL.license;
+    /* 用真实授权费判定，不要用 BAL.license：两者不是一回事，
+     * 而且第一部作品免授权费。判定不一致会导致按钮可点但立项失败。 */
+    var enough = s.money >= E.startLicense(s);
     html += '<div class="plan-actions">';
     html += '<button class="primary big" data-act="go"' + (enough ? '' : ' disabled') + GD.I18N.T('ui.0176');
-    if (!enough) html += GD.I18N.T('ui.0177') + money(GD.BAL.rescue) + '</button>';
+    if (!enough) html += GD.I18N.T('ui.0813') + '</button>';
     html += '</div>';
 
     html += '</div>';

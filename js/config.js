@@ -1341,7 +1341,7 @@ GD.DECLARATIONS_RETRY = [
     fanCap: 3,
     fanSqrtDiv: 160,
     fanDecayPerYear: 0.05,   // 粉丝每年衰减 5%，防止无限滚雪球
-    rescue: 200000,
+    /* 救援金已删除：没钱现在只能接代工。判定见 E.cantStart 与 §3.7。 */
     brokeMonthsToFail: 2,   // 连续几个月付不出钱就清算
     newCompanyBase: 200000, // 新公司起始资金 = 基础 + 声望 x 10000
     newCompanyRepBonus: 10000,
@@ -1359,7 +1359,6 @@ GD.DECLARATIONS_RETRY = [
       refreshDays: 60,     // 每 60 天换一批委托
       offers: 3,           // 一次给 3 个
       days: [18, 30, 45],  // 三档工期（天）
-      cooldownDays: 180,   // 距上次接单至少这么多天（一年最多两单）
       /* 报价 = 工期内的工资开销 × markup × 声望加成 × 浮动。
        * 必须跟着开销走，不能跟着通胀走 —— 开销 = 日薪 × prodMult，
        * 而 prodMult 到 1990 年代会涨到几十倍，通胀只涨 2.8 倍。
