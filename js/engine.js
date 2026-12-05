@@ -3077,6 +3077,13 @@
     s.fans = Math.round((s.fans || 0) * BAL.newCompanyFansKeep * (d.eff.fansMul || 1));
     s.money = Math.round(E.newCompanyMoney(s) * (d.eff.moneyMul || 1));
     if (d.eff.resetRep) s.rep = 0;
+    /* 破产 +5 声望。
+     * 曾试过改成扣分（想给失败一个代价），结果灾难性：破产扣声望会让
+     * 「新公司起始资金 = 20万 + 声望×1万」跟着缩水，破产后更难翻身，
+     * 于是破产→声望低→钱少→再破产 形成死亡螺旋。
+     * 实测：扣 10 点时均衡打法破产次数 4 → 104，偏科从 33 → 394，作品数从 174 → 36。
+     * 即使只扣 2 点，偏科和「小型打磨」这两条高风险路线仍然崩掉。
+     * 所以这里保持正奖励：破产不额外惩罚，代价由「清零员工/办公室/设备/平台」承担。 */
     E.addRep(s, 5);            /* 每破产一次 +5 创始人声望 */
     s.declaration = d.id;
     s.declEff = d.eff;
@@ -3226,6 +3233,11 @@
     while (last < yr && guard++ < 50) {
       /* 每年粉丝衰减，防止「粉丝越多卖越多」的无限滚雪球 */
       s.fans = Math.max(0, s.fans * (1 - BAL.fanDecayPerYear));
+
+      /* 【A】声望也要衰减。以前只增不减，30 年 40 部作品必然顶到 100，
+       * 而结局判据里有「声望 ≥80」这一条 —— 于是它形同虚设。
+       * 现在每年掉一截，声望变成需要持续拿出好作品才能维持的东西。 */
+      s.rep = Math.max(0, (s.rep || 0) * (1 - (BAL.repDecayPerYear || 0)));
 
       /* 这一年算你名下的所有作品：自己的 + 子品牌的 */
       var mine = [];
@@ -3460,11 +3472,18 @@
     var dom = E.dominance(s);
     var key, title, tone;
     /* 判定顺序：先看「是不是把整个行业压住了」，再看奖项与声望，最后看小而美 */
-    if (dom.score >= 90) {
+    /* 门槛全部重新标定过（2026-12）：
+     * 原来「垄断度 ≥90」实测最高只到 65，永远不可达；
+     * 「声望 ≥80」因为声望只增不减，30 年后必然是 100，永远满足。
+     * 两者叠加的结果是六种打法 18 局全部拿到「时代定义者」，结局没有区分度。
+     * 现在：垄断门槛下调到可达区间，时代定义者同时要求奖项和垄断。 */
+    var MONO = (BAL && BAL.endingMono) || 78;
+    var ERA = (BAL && BAL.endingEra) || { wins: 5, dom: 60 };
+    if (dom.score >= MONO) {
       key = 'monopoly';
       title = endingText('ending.monopoly', '全行业垄断');
       tone = endingText('ending.monopoly.tone', '同行在开会讨论你的下一部，而不是自己的。');
-    } else if (wins >= 3 && rep >= 80) {
+    } else if (wins >= ERA.wins && dom.score >= ERA.dom && rep >= 70) {
       key = 'era';
       title = endingText('ending.era', '时代定义者');
       tone = endingText('ending.era.tone', '你定的规则，别人在遵守。');

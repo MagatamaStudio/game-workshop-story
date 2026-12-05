@@ -340,7 +340,11 @@ function playOnce(seed, strat) {
     dom: E.dominance(s),
     fans: Math.round(s.fans || 0),
     fanF: E.fanFactor(s),
-    lastScore: s.history.length ? s.history[s.history.length - 1].total : 0
+    lastScore: s.history.length ? s.history[s.history.length - 1].total : 0,
+    /* 结局标题与判据：用来检查「结局有没有区分度」 */
+    endingTitle: E.ending(s).title,
+    rep: Math.round(s.rep || 0),
+    gameWins: E.awardWins(s)
   };
 }
 
@@ -367,7 +371,7 @@ function runOne(stratKey, detail) {
 function compareAll() {
   var keys = Object.keys(STRATEGIES);
   console.log('=== 多打法对比（每格 ' + N + ' 局）===');
-  console.log('打法        | 作品 | 破产 | 冠/年 | 净利率 | 结束现金 | 总分中位 | 最该赢的赢了吗');
+  console.log('打法        | 作品 | 破产 | 冠/年 | 净利率 | 结束现金 | 总分中位 | 声望 | 垄断 | 年冠 | 结局');
   keys.forEach(function (k) {
     var rows = [];
     for (var i = 1; i <= N; i++) rows.push(playOnce(i, STRATEGIES[k]));
@@ -387,7 +391,11 @@ function compareAll() {
       String(rev ? Math.round(prof / rev * 100) : 0).padStart(5) + '%',
       ('$' + (cash / 1e6).toFixed(0) + 'M').padStart(8),
       String(scores.length ? med(scores) : 0).padStart(8),
-      String(rows.map(function (r) { return r.stuck || '-'; }).join('/')).padStart(10)
+      String(med(rows.map(function (r) { return r.rep || 0; }))).padStart(4),
+      String(med(rows.map(function (r) { return (r.dom && r.dom.score) || 0; }))).padStart(4),
+      String(med(rows.map(function (r) { return r.gameWins || 0; }))).padStart(4),
+      rows.map(function (r) { return r.endingTitle || '?'; }).join('/')
+        + (rows.some(function (r) { return r.stuck; }) ? ' 卡住:' + rows.map(function (r) { return r.stuck || '-'; }).join('/') : '')
     ].join(' | '));
   });
 }

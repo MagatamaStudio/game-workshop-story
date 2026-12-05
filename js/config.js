@@ -1341,6 +1341,13 @@ GD.DECLARATIONS_RETRY = [
     fanCap: 3,
     fanSqrtDiv: 160,
     fanDecayPerYear: 0.05,   // 粉丝每年衰减 5%，防止无限滚雪球
+    /* 声望每年衰减 4%：以前只增不减，30 年后必然顶到 100，
+     * 让结局判据里的「声望」这一维完全失效。 */
+    repDecayPerYear: 0.04,
+    /* 结局门槛（实测标定，见 engine.js E.ending 的注释） */
+    /* 门槛按实测分布标定（六种打法跑出来的垄断度：16 / 24 / 40 / 50 / 55 / 56） */
+    endingMono: 70,                       // 全行业垄断：垄断度 ≥70（均衡打法约 56，要刻意压对手才够）
+    endingEra: { wins: 5, dom: 48 },      // 时代定义者：年冠 ≥5 且垄断度 ≥48（均衡与小型能过，偏科过不了）
     /* 救援金已删除：没钱现在只能接代工。判定见 E.cantStart 与 §3.7。 */
     brokeMonthsToFail: 2,   // 连续几个月付不出钱就清算
     newCompanyBase: 200000, // 新公司起始资金 = 基础 + 声望 x 10000

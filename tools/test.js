@@ -728,10 +728,24 @@ function playOne(s, plan, choice) {
 
   ok('可以继续经营', E.continueEndless(s) === true && s.phase === 'planning' && s.ended === true);
 
+  /* 门槛改过：时代定义者现在同时要求年冠、垄断度和声望。
+   * 10 年全压制会把垄断推到 100（判成「全行业垄断」），所以要留几年落后。 */
   var s2 = E.newGame();
-  s2.rep = 80;
-  s2.yearResults = [{ winner: null }, { winner: null }, { winner: null }];
-  ok('三座年度游戏 + 声望 80 是时代定义者', E.ending(s2).title === '时代定义者', E.ending(s2).title);
+  s2.rep = 90;
+  for (var gi = 0; gi < 10; gi++) {
+    var lead2 = gi < 7;
+    s2.yearResults.push({ year: 1990 + gi, winner: null, won: ['goty'],
+      awards: [{ id: 'goty', won: true, me: lead2 ? 34 : 20, them: lead2 ? 24 : 38 }] });
+  }
+  s2.awards = [{}, {}, {}, {}, {}];
+  ok('年冠 ≥5 + 垄断 ≥48 + 高声望才是时代定义者',
+    E.ending(s2).title === '时代定义者',
+    E.ending(s2).title + '（垄断 ' + E.dominance(s2).score + '）');
+
+  /* 声望高但垄断低 → 掉到一流 */
+  var s3 = E.newGame();
+  s3.rep = 96;
+  ok('只有声望、没有垄断 → 一流工作室', E.ending(s3).title === '一流工作室', E.ending(s3).title);
 })();
 
 /* ---------- 声望与粉丝衰减 ---------- */
@@ -817,7 +831,14 @@ function playOne(s, plan, choice) {
         s.yearResults.push({ year: 1990 + i, awards: [{ id: 'goty', won: true, me: 39, them: 20 }] });
       }
     } else if (key === 'era') {
-      for (var j = 0; j < 3; j++) s.yearResults.push({ year: 1980 + j, winner: null, awards: [] });
+      /* 时代定义者要年冠 ≥5 且垄断 ≥48、<70（≥70 会判成全行业垄断）。
+       * 造 10 年里领先 7 年、落后 3 年 → 垄断落在 50 上下。 */
+      for (var j = 0; j < 10; j++) {
+        var lead = j < 7;
+        s.yearResults.push({ year: 1990 + j, winner: null, won: ['goty'],
+          awards: [{ id: 'goty', won: true, me: lead ? 34 : 20, them: lead ? 24 : 38 }] });
+      }
+      s.awards = [{}, {}, {}, {}, {}];
       s.rep = 90;
     } else if (key === 'first') {
       s.rep = 60;
