@@ -814,7 +814,7 @@ UI.render = function () {
 
     if (ui.staffCount !== s.staff.length) { ui.staffCount = s.staff.length; buildOffice(); }
 
-    /* 受注完成：只有在真正换了一单的时候才弹（读档进来不补弹） */
+    /* 代工完成：只有在真正换了一单的时候才弹（读档进来不补弹） */
     if (s.lastContract && ui.lastContract !== s.lastContract) {
       var lc = s.lastContract;
       ui.lastContract = lc;
@@ -1112,7 +1112,7 @@ UI.render = function () {
       if (sig !== ui.planSig) { ui.planSig = sig; buildPlanning(); }
     } else if (s.phase === 'developing') {
       var bar = byId('dev-bar');
-      /* 受注：只更新进度条和剩余天数，别的不碰 */
+      /* 代工：只更新进度条和剩余天数，别的不碰 */
       if (s.project && s.project.contract) {
         if (bar) {
           bar.style.width = (s.project.progress * 100).toFixed(1) + '%';
@@ -1379,7 +1379,7 @@ UI.render = function () {
         : '') +
       '</div>';
 
-    /* 受注：企划期可以接一单外包换现金。
+    /* 代工：企划期可以接一单外包换现金。
      * 报价只报销一部分工资，所以人越多越可能亏 —— 界面上直接标出来。 */
     var cl = E.contractList(s);
     if (cl.length) {
@@ -1457,7 +1457,7 @@ UI.render = function () {
     ui.bugPausedAt = 0;
   }
 
-  /* 受注中的开发面板：没有档位、没有小决定、没有虫子，就是一个工期条 */
+  /* 代工中的开发面板：没有档位、没有小决定、没有虫子，就是一个工期条 */
   function buildContractDev() {
     var c = s.project.contract;
     var burn = E.teamSalary(s) * GD.BAL.daysPerSecond * E.prodMult(s);
@@ -1470,7 +1470,7 @@ UI.render = function () {
       '<span class="dev-cost">-$' + Math.round(burn).toLocaleString('en-US') + GD.I18N.T('ui.0181') +
       '</div>' +
       '<div class="bar"><i id="dev-bar" style="width:0%"></i></div>' +
-      /* 受注只有两项，用 space-between 会被顶到两端，所以单独用 .contract 修饰成靠左紧排 */
+      /* 代工只有两项，用 space-between 会被顶到两端，所以单独用 .contract 修饰成靠左紧排 */
       '<div class="dev-meta contract">' +
       '<span>' + GD.I18N.T('ui.0803') + '<b id="dev-days">' + c.days + '</b>' + GD.I18N.T('ui.0801') + '</span>' +
       '<span class="sep">·</span>' +

@@ -290,7 +290,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .plan-actions { display: flex; gap: 10px; align-items: center; }
 
-/* 受注卡片：左中右三段，净赚单独一行标红/标绿 */
+/* 代工卡片：左中右三段，净赚单独一行标红/标绿 */
 .contracts { display: flex; flex-wrap: wrap; gap: 8px; }
 .contract {
   display: grid;
@@ -469,7 +469,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   color: var(--dim2);
 }
 
-/* 受注只有「还剩 N 天」和百分比两项，space-between 会把它们顶到两头，
+/* 代工只有「还剩 N 天」和百分比两项，space-between 会把它们顶到两头，
  * 看着像中间空了一大块。靠左紧排即可。 */
 .dev-meta.contract { justify-content: flex-start; gap: 8px; }
 .dev-meta.contract b { color: var(--text); font-weight: 650; }

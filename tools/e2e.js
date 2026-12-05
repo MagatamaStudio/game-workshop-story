@@ -710,14 +710,14 @@ function connect(wsUrl) {
     (scaleUI.preview || '').indexOf('规模') >= 0 && (scaleUI.preview || '').indexOf('成本 ×') >= 0,
     scaleUI.preview);
 
-  /* ---------- 受注（接外包活） ---------- */
+  /* ---------- 代工（接外包活） ---------- */
   /* 改后的门控是「没钱才出单」，所以先确认有钱时确实不出单，再把钱压低 */
   var ctGate = await evalJs(`(function () {
     var s = GD.getState();
     return { rich: document.querySelectorAll('.contract').length,
       money: Math.round(s.money), ready: GD.Engine.contractReady(s) };
   })()`);
-  check('受注：有钱时不出单', ctGate.rich === 0 && ctGate.ready === false,
+  check('代工：有钱时不出单', ctGate.rich === 0 && ctGate.ready === false,
     '$' + ctGate.money + ' · 卡片 ' + ctGate.rich);
 
   await evalJs(`(function () {
@@ -750,12 +750,12 @@ function connect(wsUrl) {
     window.__ct = { money0: money0, day0: day0, hist0: hist0, days: days };
     return out;
   })()`);
-  check('企划里有受注卡片', ctUI.n >= 1 && (ctUI.texts[0] || '').length > 0,
+  check('企划里有代工卡片', ctUI.n >= 1 && (ctUI.texts[0] || '').length > 0,
     ctUI.n + ' 张 · ' + (ctUI.texts[0] || ''));
-  check('点受注卡片会进入开发',
+  check('点代工卡片会进入开发',
     !!ctUI.after && ctUI.after.phase === 'developing' && ctUI.after.days > 0,
     JSON.stringify(ctUI.after));
-  check('受注没有档位也没有虫子',
+  check('代工没有档位也没有虫子',
     !!ctUI.after && ctUI.after.hasModes === 0 && ctUI.after.hasBugs === false,
     ctUI.after ? ('modes=' + ctUI.after.hasModes + ' bugs=' + ctUI.after.hasBugs) : '(没接单)');
 
@@ -767,10 +767,10 @@ function connect(wsUrl) {
       hist: s.history.length, last: s.lastContract ? s.lastContract.client : null,
       k: k };
   })()`);
-  check('受注跑完回到企划并给钱',
+  check('代工跑完回到企划并给钱',
     ctDone.phase === 'planning' && ctDone.money > ctDone.k.money0 && !!ctDone.last,
     ctDone.phase + ' $' + ctDone.k.money0 + ' → $' + ctDone.money + ' · ' + ctDone.last);
-  check('受注不算作品', ctDone.hist === ctDone.k.hist0, ctDone.k.hist0 + ' → ' + ctDone.hist);
+  check('代工不算作品', ctDone.hist === ctDone.k.hist0, ctDone.k.hist0 + ' → ' + ctDone.hist);
 
   /* 冷却：刚接完一单，即使还是没钱也不该再出单 */
   var ctCool = await evalJs(`(function () {
@@ -781,7 +781,7 @@ function connect(wsUrl) {
       ready: GD.Engine.contractReady(s),
       gap: Math.round(s.day - (s.lastContractDay || 0)) };
   })()`);
-  check('受注：冷却期内不再出单', ctCool.cards === 0 && ctCool.ready === false,
+  check('代工：冷却期内不再出单', ctCool.cards === 0 && ctCool.ready === false,
     '距上次接单 ' + ctCool.gap + ' 天 · 卡片 ' + ctCool.cards);
 
   /* 恢复现金，别影响后面的用例 */
