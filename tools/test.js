@@ -3788,56 +3788,6 @@ function playOne(s, plan, choice) {
 
 
 
-/* ---------- 贷款（替换白给救援金） ---------- */
-(function () {
-  var E = GD.Engine, BAL = GD.BAL;
-  var s = E.newGame();
-  s.money = 5000;
-  var amt = E.loanAvailable(s);
-  ok('贷款：没钱时可借 ' + Math.round(BAL.loan.amount * E.inflation(s)), amt === Math.round(BAL.loan.amount * E.inflation(s)), String(amt));
-  ok('贷款：有钱时借不到', (function () { var x = E.newGame(); x.money = 500000; return E.loanAvailable(x) === 0; })());
-
-  ok('贷款：可以借', E.takeLoan(s) === true);
-  ok('贷款：现金增加借款额', Math.round(s.money) === 5000 + amt, String(Math.round(s.money)));
-  ok('贷款：欠款含利息', s.loan === Math.round(amt * (1 + BAL.loan.interestRate)), String(s.loan));
-  ok('贷款：期数正确', s.loanLeft === BAL.loan.months, String(s.loanLeft));
-  ok('贷款：有欠款时不能再借', E.loanAvailable(s) === 0 && E.takeLoan(s) === false);
-
-  var inst = E.loanInstallment(s);
-  ok('贷款：月供 = 欠款 / 剩余期数', inst === Math.round(s.loan / s.loanLeft), String(inst));
-
-  var before = s.loan;
-  s.day += 30;
-  E.settleMonths(s);
-  ok('贷款：过一个月扣一期', s.loan < before && s.loanLeft === BAL.loan.months - 1,
-    '欠 ' + s.loan + ' 剩 ' + s.loanLeft);
-  ok('贷款：已还金额累加', s.loanPaid > 0, String(s.loanPaid));
-
-  s.day += 30 * 20;
-  E.settleMonths(s);
-  ok('贷款：还满后清零', s.loan === 0 && s.loanLeft === 0, s.loan + ' / ' + s.loanLeft);
-  ok('贷款：还清总额 = 本金 + 利息', s.loanPaid === Math.round(amt * (1 + BAL.loan.interestRate)),
-    String(s.loanPaid));
-
-  /* 破产清债 */
-  var s2 = E.newGame();
-  s2.money = 5000; E.takeLoan(s2);
-  s2.phase = 'bankrupt';
-  E.newCompany(s2, 'makemoney');
-  ok('贷款：破产后欠款清零', s2.loan === 0 && s2.loanLeft === 0, String(s2.loan));
-
-  /* 存档往返 */
-  var s3 = E.newGame();
-  s3.money = 5000; E.takeLoan(s3);
-  var back = E.deserialize(E.serialize(s3));
-  ok('贷款：存档往返保住欠款', back.loan === s3.loan && back.loanLeft === s3.loanLeft,
-    back.loan + ' / ' + back.loanLeft);
-  var old = E.newGame();
-  delete old.loan; delete old.loanLeft;
-  var oldBack = E.deserialize(E.serialize(old));
-  ok('贷款：老存档缺字段补 0 不崩', oldBack.loan === 0 && oldBack.loanLeft === 0);
-})();
-
 /* ---------- 受注（改后：门控 + 冷却 + 不给粉丝） ---------- */
 (function () {
   var E = GD.Engine;

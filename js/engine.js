@@ -733,14 +733,6 @@
       timer: 0,
       totalEarned: 0,
       rescued: 0,
-      /* 贷款：loan 是剩余欠款（本金+利息），loanLeft 是剩余期数。
-       * 破产时现金被重置成公式值，欠款也随之清掉（借来的钱那时已经蒸发）。 */
-      loan: 0,
-      loanLeft: 0,
-      loanTotal: 0,
-      loanPaid: 0,
-      loanBorrowed: 0,
-      loans: 0,
       lastContractDay: null,
       tailMonth: 0,
       tailTotal: 0,
@@ -2996,47 +2988,14 @@
     return s.phase === 'planning' && s.money < 20000;
   };
 
-  /* ---------------- 贷款（替换原来的白给救援金） ----------------
-   * 原来点一下白拿 200k × 通胀。现在改成借：拿得更多（300k），但要还，
-   * 总额 +20%，分 12 个月从月结里扣。
-   * 还不上不会利滚利（只累积），但每月扣款会把现金推成负数，
-   * 连续两个月就是破产 —— 惩罚来自时间和现金枯竭，不是算不清的账。 */
-
-  E.loanConf = function () { return (BAL && BAL.loan) || {}; };
-
-  /* 还能借多少（已有欠款时不能再借） */
-  E.loanAvailable = function (s) {
-    if (!E.needRescue(s)) return 0;
-    if ((s.loan || 0) > 0) return 0;
-    return Math.round((E.loanConf().amount || 0) * E.inflation(s));
-  };
-
-  E.takeLoan = function (s) {
-    var amt = E.loanAvailable(s);
-    if (!amt) return false;
-    var c = E.loanConf();
-    var rate = c.interestRate == null ? 0.20 : c.interestRate;
-    var months = Math.max(1, c.months || 12);
-    var total = Math.round(amt * (1 + rate));
-    s.loan = total;
-    s.loanLeft = months;
-    s.loanTotal = total;
-    s.money += amt;
-    s.loans = (s.loans || 0) + 1;
-    s.loanBorrowed = (s.loanBorrowed || 0) + amt;
-    return true;
-  };
-
-  /* 每月要还多少：把剩余欠款平摊到剩余月数 */
-  E.loanInstallment = function (s) {
-    if (!(s.loan > 0)) return 0;
-    var left = Math.max(1, s.loanLeft || 1);
-    return Math.round(s.loan / left);
-  };
-
-  /* 兼容旧调用：现在等价于「借一笔」 */
+  /* 白给一笔救命钱。改成贷款（借 300k、还 360k、分 12 期）的方案
+   * 在实验分支里做过并测过，balance 六种打法完全不变，说明它不是平衡杠杆，
+   * 收益不足以抵消多出来的债务状态。设计留在设计文档 §13，这里保持白给。 */
   E.rescue = function (s) {
-    return E.takeLoan(s);
+    if (!E.needRescue(s)) return false;
+    s.money += BAL.rescue * E.inflation(s);
+    s.rescued++;
+    return true;
   };
 
   /* ---------------- 破产与新公司 ----------------
@@ -3096,10 +3055,6 @@
     s.declEff = d.eff;
     s.brokeMonths = 0;
     s.rescued = 0;
-    /* 破产清算：欠款清零。借来的现金在破产时已经被重建成公式值，所以这里不会白赚 */
-    s.loan = 0;
-    s.loanLeft = 0;
-    s.loanTotal = 0;
     s.project = null;
     s.review = null;
     s.sales = null;
@@ -3649,22 +3604,6 @@
     s.totalEarned += gained;
     s.tailTotal = (s.tailTotal || 0) + gained;
 
-    /* 贷款月供：跨月时补扣（离线很久回来也是按整月算） */
-    var months3 = month - last;
-    if ((s.loan || 0) > 0) {
-      var pay = 0;
-      for (var mi = 0; mi < months3 && s.loan > 0; mi++) {
-        var inst = E.loanInstallment(s);
-        if (inst > s.loan) inst = s.loan;
-        s.money -= inst;
-        s.loan -= inst;
-        s.loanLeft = Math.max(0, (s.loanLeft || 0) - 1);
-        pay += inst;
-      }
-      s.loanPaid = (s.loanPaid || 0) + pay;
-      if (s.loan <= 0) { s.loan = 0; s.loanLeft = 0; }
-    }
-
     /* 破产判定：连续 N 个月付不出钱（现金为负）就清算 */
     if (s.money < 0) s.brokeMonths = (s.brokeMonths || 0) + 1;
     else s.brokeMonths = 0;
@@ -3812,14 +3751,6 @@
     s.round = Math.round(clampNum(s.round, 1, 1e6, 1));
     s.timer = clampNum(s.timer, 0, 1e6, 0);
     s.microUid = Math.round(clampNum(s.microUid, 0, 1e9, 0));
-    /* 贷款字段：老存档没有这些，补 0 就不会出现 NaN 月供 */
-    s.loan = Math.round(clampNum(s.loan, 0, 1e13, 0));
-    s.loanLeft = Math.round(clampNum(s.loanLeft, 0, 600, 0));
-    s.loanTotal = Math.round(clampNum(s.loanTotal, 0, 1e13, 0));
-    s.loanPaid = Math.round(clampNum(s.loanPaid, 0, 1e13, 0));
-    s.loanBorrowed = Math.round(clampNum(s.loanBorrowed, 0, 1e13, 0));
-    s.loans = Math.round(clampNum(s.loans, 0, 1e6, 0));
-    if (s.loan > 0 && !(s.loanLeft > 0)) s.loanLeft = 1;
     if (!Array.isArray(s.history)) s.history = [];
     if (!Array.isArray(s.rivals) || !s.rivals.length) {
       s.rivals = GD.RIVALS.map(function (d) {
