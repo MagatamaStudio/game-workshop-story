@@ -3937,5 +3937,57 @@ function playOne(s, plan, choice) {
   ok('代工：活下来后现金转正', s5.money > 0, String(Math.round(s5.money)));
 })();
 
+/* ---------- 销售期：成本可见 + 研究面板冻结计时 ---------- */
+(function () {
+  var E = GD.Engine, B = GD.BAL;
+
+  /* 造一个销售期状态 */
+  function salesState() {
+    var s = E.newGame();
+    s.phase = 'sales';
+    s.plan = { genre: 'rpg', theme: 'fantasy', leader: s.staff[0].id, platform: 'arc72', scale: 'mid', name: '' };
+    s.project = { cost: 100000, quality: 30, log: [], logAt: 0, salesPct: 0, bugFixed: 0 };
+    s.review = { total: 30, scores: [8, 8, 7, 7], revealed: 4, totalShown: true };
+    s.release = { id: null, mult: 1, name: '普通档期' };
+    s.sales = { index: 0, sold: 0, revenue: 0, weeks: [], adUsed: 0, marketMul: 1,
+      priceMul: 1, marketSpend: 0, marketUsed: {}, mktLog: [], log: [], boost: 1 };
+    s.timer = 0;
+    s.salesHold = false;
+    return s;
+  }
+
+  /* 1. salesHold 冻结销售计时 */
+  var a = salesState();
+  a.salesHold = true;
+  for (var i = 0; i < 120; i++) E.tick(a, 1 / 30);
+  ok('销售期 hold 时计时冻结', a.sales.index === 0 && a.timer === 0,
+    'index=' + a.sales.index + ' timer=' + a.timer);
+
+  /* 2. 解除后恢复 */
+  a.salesHold = false;
+  for (var j = 0; j < 120; j++) E.tick(a, 1 / 30);
+  ok('解除 hold 后计时恢复', a.timer > 0, 'timer=' + a.timer.toFixed(2));
+
+  /* 3. 只影响销售期：开发期置 hold 不该冻结进度 */
+  var b = E.newGame();
+  E.startProject(b, { genre: 'rpg', theme: 'fantasy', leader: b.staff[0].id, platform: 'arc72', scale: 'mid', name: '' });
+  b.salesHold = true;
+  var p0 = b.project.progress;
+  for (var k = 0; k < 90; k++) E.tick(b, 1 / 30);
+  ok('开发期不受 hold 影响', b.project.progress > p0,
+    p0.toFixed(3) + ' → ' + b.project.progress.toFixed(3));
+
+  /* 4. salesHold 不能跟着存档活过来 */
+  var c = salesState();
+  c.salesHold = true;
+  var back = E.deserialize(E.serialize(c));
+  ok('读档会清掉 salesHold', back.salesHold === false, String(back.salesHold));
+
+  /* 5. 销售期成本与盈亏的数据源：project.cost 全程可读 */
+  var d = salesState();
+  ok('销售期能读到成本', typeof d.project.cost === 'number' && d.project.cost > 0,
+    String(d.project.cost));
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

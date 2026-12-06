@@ -1730,6 +1730,47 @@ await sleep(150);
   check('进入销售期', salesStart.phase === 'sales' && salesStart.hasWeeks === true);
   check('销售期显示档期', salesStart.badge === true);
 
+  /* 销售期就能看到成本和盈亏，不用等 20 周卖完进结算页 */
+  await sleep(300);
+  var salesPnl = await evalJs(`(function () {
+    var cols = [].slice.call(document.querySelectorAll('.sales-head .sales-col'));
+    return {
+      n: cols.length,
+      cost: (document.getElementById('cost') || {}).textContent || '',
+      pnl: (document.getElementById('pnl') || {}).textContent || '',
+      cls: (document.getElementById('pnl') || {}).className || ''
+    };
+  })()`);
+  check('销售期显示成本与盈亏两列',
+    salesPnl.n === 4 && /[0-9]/.test(salesPnl.cost) && /[0-9]/.test(salesPnl.pnl),
+    salesPnl.n + ' 列 · 成本 ' + salesPnl.cost + ' · 盈亏 ' + salesPnl.pnl);
+  check('盈亏带正负号与配色',
+    /^[+\u2212]/.test(salesPnl.pnl) && /good|bad/.test(salesPnl.cls),
+    salesPnl.pnl + ' · ' + salesPnl.cls);
+
+  /* 销售期打开研究面板应冻结销售计时（否则挑研究时周数还在走） */
+  var holdT0 = await evalJs(`GD.getState().sales.index`);
+  await evalJs(`document.querySelector('[data-act="research"]').click()`);
+  await sleep(2600);
+  var holdInfo = await evalJs(`({
+    hidden: document.getElementById('research').hidden,
+    hold: GD.getState().salesHold,
+    idx: GD.getState().sales.index
+  })`);
+  check('销售期打开研究面板冻结计时',
+    holdInfo.hidden === false && holdInfo.hold === true && holdInfo.idx === holdT0,
+    '周数 ' + holdT0 + ' → ' + holdInfo.idx + ' · hold=' + holdInfo.hold);
+
+  await evalJs(`document.querySelector('[data-act="close-panel"]').click()`);
+  await sleep(2600);
+  var resumeInfo = await evalJs(`({
+    hold: GD.getState().salesHold,
+    idx: GD.getState().sales.index
+  })`);
+  check('关闭研究面板后销售计时恢复',
+    resumeInfo.hold === false && resumeInfo.idx > holdInfo.idx,
+    '周数 ' + holdInfo.idx + ' → ' + resumeInfo.idx);
+
   await sleep(2300);
   var salesMid = await evalJs(`({
     sold: GD.getState().sales.sold,

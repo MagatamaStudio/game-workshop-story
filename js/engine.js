@@ -2755,7 +2755,11 @@
     }
 
     else if (s.phase === 'sales') {
-      /* 销售期不打断：宣发是「随时可以打开自己点」的窗口 */
+      /* 销售期不打断：宣发是「随时可以打开自己点」的窗口。
+       * salesHold 由界面在「销售期打开研究面板」时置位：
+       * 那 30 秒里周数一直走，想认真挑研究项目来不及，只能随便点一个。
+       * 只在销售期冻结，开发期不受影响（否则进度条/小决定/捉虫全停）。 */
+      if (s.salesHold) return out;
       s.timer += dt;
       var target = Math.floor(s.timer / BAL.salesWeekSeconds);
       var guard = 0;
@@ -3797,6 +3801,9 @@
     s.round = Math.round(clampNum(s.round, 1, 1e6, 1));
     s.timer = clampNum(s.timer, 0, 1e6, 0);
     s.microUid = Math.round(clampNum(s.microUid, 0, 1e9, 0));
+    /* salesHold 是界面用的瞬时标记，不能跟着存档走：
+     * 存成 true 再读回来，销售期会永久冻结。 */
+    s.salesHold = false;
     if (!Array.isArray(s.history)) s.history = [];
     if (!Array.isArray(s.rivals) || !s.rivals.length) {
       s.rivals = GD.RIVALS.map(function (d) {

@@ -639,16 +639,19 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   background: var(--panel);
   padding: 22px;
 }
-.sales-head { display: flex; gap: 46px; }
+.sales-head { display: flex; flex-wrap: wrap; gap: 12px 40px; }
 .sales-label { font-size: 10.5px; color: var(--dim2); letter-spacing: 1.5px; }
 .sales-big {
   font-family: var(--mono);
-  font-size: 38px;
+  font-size: 30px;
   font-weight: 700;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 .sales-big.money { color: var(--accent); font-size: 26px; }
+/* 盈亏：盈利绿、亏损红 */
+.sales-big.good { color: var(--ok); font-size: 26px; }
+.sales-big.bad { color: var(--bad); font-size: 26px; }
 
 .weeks {
   display: flex;

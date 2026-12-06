@@ -80,6 +80,7 @@
     ui.lastContract = s.lastContract || null;
   ui.platSeen = {};
   ui.slowToast = readSlowToast();
+  s.salesHold = false;
   ui.platSeenInit = 0;
     el.money = byId('money');
     el.fans = byId('fans');
@@ -563,7 +564,15 @@
       if (panelAct === 'archive') { GD.SFX.click(); openArchive(); return; }
       if (panelAct === 'industry') { GD.SFX.click(); renderIndustry(); el.industry.hidden = false; return; }
       if (panelAct === 'rebuild') { GD.SFX.click(); ui.bankStep = 2; buildBankrupt(); return; }
-      if (panelAct === 'research') { GD.SFX.click(); renderResearch(); el.research.hidden = false; return; }
+      if (panelAct === 'research') {
+        GD.SFX.click(); renderResearch(); el.research.hidden = false;
+        /* 销售期打开研究面板时冻结销售计时（s.salesHold 由引擎读取）：
+         * 那 30 秒里周数一直走，想认真挑个研究项目根本来不及，只能随便点一个。
+         * 只在销售期生效——开发期不冻结，否则进度条/小决定/捉虫全停，
+         * 等于给了玩家一个无限思考的时间冻结键。 */
+        s.salesHold = (s.phase === 'sales') ? true : false;
+        return;
+      }
       if (panelAct === 'launch-platform') {
         var lp = E.launchPlatform(s, ui.mpPick || { budget: 'normal', price: 'mid', cut: 'normal' });
         if (lp.ok) {
@@ -591,6 +600,7 @@
         el.help.hidden = true;
         el.settings.hidden = true;
         ui.confirmReset = false;
+        s.salesHold = false;        /* 关掉研究面板，销售计时继续 */
         return;
       }
       if (panelAct === 'expand') {
@@ -2802,6 +2812,8 @@ UI.render = function () {
       '<div class="sales-head">' +
       GD.I18N.T('ui.0482') +
       GD.I18N.T('ui.0483') +
+      GD.I18N.T('ui.0814') +		/* 累计成本 */
+      GD.I18N.T('ui.0815') +		/* 盈亏 */
       '</div>' +
       '<div class="weeks" id="weeks"></div>' +
       '<div class="sales-acts">' +
@@ -2821,6 +2833,18 @@ UI.render = function () {
     if (copiesEl) copiesEl.textContent = num(s.sales.sold);
     var revEl = byId('revenue');
     if (revEl) revEl.textContent = money(s.sales.revenue);
+
+    /* 盈亏：销售期就能看到回本了没有，不用等到 20 周结束的结算页。
+     * 成本是项目累计投入（授权费 + 工资 + 事件/小决定花的钱）。 */
+    var pnlEl = byId('pnl');
+    if (pnlEl) {
+      var cost = (s.project && s.project.cost) || 0;
+      var net = s.sales.revenue - cost;
+      pnlEl.textContent = (net >= 0 ? '+' : '−') + money(Math.abs(net));
+      pnlEl.className = 'sales-big ' + (net >= 0 ? 'good' : 'bad');
+    }
+    var costEl = byId('cost');
+    if (costEl) costEl.textContent = money((s.project && s.project.cost) || 0);
 
     if (s.sales.index !== ui.weekCount) {
       ui.weekCount = s.sales.index;
