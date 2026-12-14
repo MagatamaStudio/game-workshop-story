@@ -140,7 +140,7 @@
     if (ui.bound) return;      /* 只绑一次：界面初始化失败后重挂载不会重复响应 */
     ui.bound = true;
     document.addEventListener('click', function (ev) {
-      var t = ev.target.closest('[data-bug],[data-lang],[data-slot-rename],[data-slot-save],[data-slot-load],[data-slot-del],[data-act],[data-plan],[data-choice],[data-mode],[data-micro],[data-hire],[data-fire],[data-room],[data-port],[data-portto],[data-custom],[data-dec],[data-research],[data-rtab],[data-gear],[data-poach],[data-acquire],[data-mpick],[data-rebuild],[data-buyback],[data-train],[data-atab],[data-mkt]');
+      var t = ev.target.closest('[data-bug],[data-lang],[data-slot-rename],[data-slot-save],[data-slot-load],[data-slot-del],[data-act],[data-plan],[data-choice],[data-mode],[data-micro],[data-hire],[data-fire],[data-room],[data-port],[data-portto],[data-custom],[data-dec],[data-research],[data-rtab],[data-gear],[data-poach],[data-acquire],[data-mpick],[data-rebuild],[data-buyback],[data-train],[data-atab],[data-mkt],[data-region],[data-sell-gear]');
       if (!t) return;
 
       /* 捉虫：点掉一只 bug，立刻换成品质 */
@@ -183,6 +183,21 @@
       var decId = t.getAttribute('data-dec');
       var researchId = t.getAttribute('data-research');
       var rtab = t.getAttribute('data-rtab');
+      var sellGearId = t.getAttribute('data-sell-gear');
+      if (sellGearId) {
+        var sg = E.sellGear(s, sellGearId);
+        if (sg.ok) {
+          GD.SFX.coin();
+          UI.toast(GD.I18N.T('ui.0821') + money(sg.refund));
+          if (hooks.onSave) hooks.onSave();
+          /* 设备面板是独立浮层，rebuild 只重画舞台，不会重画它 */
+          renderResearch();
+          UI.rebuild();
+        } else {
+          GD.SFX.bad();
+        }
+        return;
+      }
       var gearId = t.getAttribute('data-gear');
       var poachId = t.getAttribute('data-poach');
       var acqId = t.getAttribute('data-acquire');
@@ -398,20 +413,32 @@
         UI.toast(ui.slowToast ? GD.I18N.T('ui.0046') : GD.I18N.T('ui.0047'));
         return;
       }
+      var regId = t.getAttribute('data-region');
+      if (regId) {
+        ui.mktRegion = regId;
+        ui.mktSig = null;
+        ui.mapSig = null;
+        GD.SFX.click();
+        renderWorldMap();
+        renderInlineMarketing();
+        return;
+      }
       var mktId = t.getAttribute('data-mkt');
       if (mktId) {
-        var mr = E.doMarketing(s, mktId);
+        var mr = E.doMarketing(s, mktId, ui.mktRegion);
         if (mr.ok) {
           GD.SFX.coin();
           UI.toast(GD.I18N.T('ui.0048') + mr.act.name + GD.I18N.T('ui.0039') + money(mr.act.cost) +
-            GD.I18N.T('ui.0049') + s.sales.marketMul.toFixed(2) + GD.I18N.T('ui.0031'));
+            GD.I18N.T('ui.0049') + E.regionMul(s, mr.region).toFixed(2) + GD.I18N.T('ui.0031'));
+          renderWorldMap();
           renderInlineMarketing();
           if (hooks.onSave) hooks.onSave();
         } else {
           GD.SFX.bad();
           setHint(mr.reason === 'poor' ? GD.I18N.T('ui.0007') + money(mr.cost) + GD.I18N.T('ui.0008')
             : mr.reason === 'used' ? GD.I18N.T('ui.0050')
-              : GD.I18N.T('ui.0051'));
+              : mr.reason === 'capped' ? GD.I18N.T('ui.0819')
+                : GD.I18N.T('ui.0051'));
         }
         return;
       }
@@ -2217,11 +2244,22 @@ UI.render = function () {
         var from = E.gearFrom(g);
         var locked = from > E.year(s);
         var busy = has || locked || s.money < cost;
-        html += '<button class="res-item gear' + (has ? ' done' : '') + (locked ? ' locked' : '') +
+        /* 已买的设备不能是按钮（里面还要放出售按钮），换成 div 同款样式 */
+        if (has) {
+          html += '<div class="res-item gear done">' +
+            '<span class="res-name">' + esc(g.name) + ' ✓</span>' +
+            '<span class="res-desc">' + esc(g.desc) + '</span>' +
+            '<span class="res-meta">' + GD.I18N.T('ui.0324') +
+            '<button class="ghost tiny sell-gear" data-sell-gear="' + g.id + '">' +
+            GD.I18N.T('ui.0821') + money(E.gearSellValue(s, g.id)) + '</button></span>' +
+            '</div>';
+          return;
+        }
+        html += '<button class="res-item gear' + (locked ? ' locked' : '') +
           '" data-gear="' + g.id + '"' + (busy ? ' disabled' : '') + '>' +
-          '<span class="res-name">' + esc(g.name) + (has ? ' ✓' : '') + '</span>' +
+          '<span class="res-name">' + esc(g.name) + '</span>' +
           '<span class="res-desc">' + esc(g.desc) + '</span>' +
-          '<span class="res-meta">' + (has ? GD.I18N.T('ui.0324') : locked ? from + GD.I18N.T('ui.0317') : money(cost)) + '</span>' +
+          '<span class="res-meta">' + (locked ? from + GD.I18N.T('ui.0317') : money(cost)) + '</span>' +
           '</button>';
       });
       html += '</div></div>';
@@ -2775,18 +2813,90 @@ UI.render = function () {
 
   /* ---------------- 销售 ---------------- */
 
-  /* 宣发窗口：销售期随时可以打开，不打断时间 */
-  /* 销售页底部内嵌的宣发策略 */
+  /* 世界地图：点地区切换投放对象。
+   * 轮廓是手写的简化大陆，够认出是哪一块；地区名和数字都放在下面的表里，
+   * 不压在地形上 —— 之前直接画在色块里，配色一变就看不清。 */
+  var MAP_SHAPE = {
+    na: ['M12,24 L52,16 L92,24 L102,40 L92,50 L84,62 L74,58 L70,68 L60,60 L50,56 L36,46 L20,40 Z'],
+    eu: ['M150,30 L166,24 L182,26 L190,36 L184,44 L172,48 L160,44 L152,38 Z'],
+    home: ['M288,36 L294,34 L298,44 L294,54 L288,52 Z'],
+    asia: ['M196,22 L230,16 L264,22 L280,32 L284,48 L274,60 L262,56 L252,70 L240,66 L230,54 L214,48 L202,40 Z'],
+    other: [
+      'M78,80 L94,74 L104,86 L100,104 L92,120 L84,128 L78,116 L74,98 Z',
+      'M150,56 L172,50 L190,56 L194,72 L186,92 L176,106 L164,100 L156,82 L148,68 Z',
+      'M262,92 L282,88 L292,96 L288,108 L272,112 L262,104 Z'
+    ]
+  };
+  var MAP_BADGE = { na: [56, 40], eu: [170, 36], home: [293, 44], asia: [240, 42], other: [88, 100] };
+
+  function renderWorldMap() {
+    var box = byId('worldmap');
+    if (!box || !s.sales) return;
+    var regs = E.regions(s);
+    var ok = false;
+    regs.forEach(function (r) { if (r.id === ui.mktRegion) ok = true; });
+    if (!ok) ui.mktRegion = E.topRegion(s);
+    var sig = regs.map(function (r) {
+      return r.id + r.share.toFixed(3) + r.m.toFixed(3);
+    }).join(',') + '|' + ui.mktRegion;
+    if (sig !== ui.mapSig) {
+      ui.mapSig = sig;
+      var html = '<div class="map-head">' + GD.I18N.T('ui.0816') +
+        '<span class="map-hint">' + GD.I18N.T('ui.0818') + '</span></div>' +
+        '<svg class="map-svg" viewBox="0 0 320 160">';
+      regs.forEach(function (r) {
+        var on = r.id === ui.mktRegion ? ' on' : '';
+        (MAP_SHAPE[r.id] || []).forEach(function (d) {
+          html += '<path class="map-r' + on + '" d="' + d + '" data-region="' + r.id + '"></path>';
+        });
+      });
+      regs.forEach(function (r, i) {
+        var on = r.id === ui.mktRegion ? ' on' : '';
+        var b = MAP_BADGE[r.id] || [0, 0];
+        html += '<g class="map-g" data-region="' + r.id + '">' +
+          '<circle class="map-b' + on + '" cx="' + b[0] + '" cy="' + b[1] + '" r="7.5"></circle>' +
+          '<text class="map-n" x="' + b[0] + '" y="' + (b[1] + 3.2) + '">' + (i + 1) + '</text></g>';
+      });
+      html += '</svg>';
+      html += '<div class="map-table">' +
+        '<div class="map-row h"><span>' + GD.I18N.T('ui.0817') + '</span><span>' +
+        GD.I18N.T('ui.0820') + '</span><span>' + GD.I18N.T('ui.0482') + '</span><span>' +
+        GD.I18N.T('ui.0483') + '</span></div>';
+      regs.forEach(function (r, i) {
+        var on = r.id === ui.mktRegion ? ' on' : '';
+        html += '<button class="map-row' + on + '" data-region="' + r.id + '">' +
+          '<span class="map-name"><i>' + (i + 1) + '</i>' + esc(r.name) +
+          (r.m > 1.001 ? '<em>×' + r.m.toFixed(2) + '</em>' : '') + '</span>' +
+          '<span>' + Math.round(r.share * 100) + '%</span>' +
+          '<span id="rq-' + r.id + '">' + num(r.sold) + '</span>' +
+          '<span id="rr-' + r.id + '">' + money(r.revenue) + '</span></button>';
+      });
+      html += '</div>';
+      box.innerHTML = html;
+    }
+    /* 销量和收入每周都在变，只改文本不重建 DOM —— 一重建，正在按的按钮就被换掉了 */
+    regs.forEach(function (r) {
+      var a = byId('rq-' + r.id), b = byId('rr-' + r.id);
+      if (a) a.textContent = num(r.sold);
+      if (b) b.textContent = money(r.revenue);
+    });
+  }
+
+  /* 销售页底部内嵌的宣发策略：只列当前所选地区的动作 */
   function renderInlineMarketing() {
     var box = byId('mkt-inline');
     if (!box || !s.sales) return;
-    var list = E.marketingList(s);
+    var rid = ui.mktRegion || E.topRegion(s);
+    var list = E.marketingList(s, rid);
     /* 状态没变就别重建 DOM，否则按钮会在点击途中被换掉 */
-    var sig = s.sales.index + "|" + s.sales.marketMul.toFixed(3) + "|" +
+    var sig = s.sales.index + "|" + rid + "|" + E.regionMul(s, rid).toFixed(3) + "|" +
       list.map(function (a) { return a.id + a.left + (a.can ? 1 : 0); }).join(",");
     if (sig === ui.mktSig) return;
     ui.mktSig = sig;
-    var html = GD.I18N.T('ui.0479') +
+    var reg = null;
+    E.regions(s).forEach(function (r) { if (r.id === rid) reg = r; });
+    var html = GD.I18N.T('ui.0817') + (reg ? esc(reg.name) : '') +
+      (reg ? ' ×' + reg.m.toFixed(2) : '') + ' · ' + GD.I18N.T('ui.0479') +
       '<div class="mkt-row">';
     list.forEach(function (a) {
       html += '<button class="mkt-chip" data-mkt="' + a.id + '"' +
@@ -2804,6 +2914,8 @@ UI.render = function () {
   function buildSales() {
     ui.weekCount = 0;
     ui.mktSig = null;
+    ui.mapSig = null;
+    ui.mktRegion = E.topRegion(s);
     el.stage.innerHTML =
       '<div class="sales">' +
       '<div class="sales-window">' + esc(s.release ? (s.release.id ? GD.I18N.T('window.' + s.release.id + '.name') : s.release.name) : GD.I18N.T('ui.0298')) +
@@ -2819,6 +2931,7 @@ UI.render = function () {
       '<div class="sales-acts">' +
       GD.I18N.T('ui.0484') + money(GD.BAL.adCost) +
       GD.I18N.T('ui.0485') + Math.round((GD.BAL.adBoost - 1) * 100) + '%</button></div>' +
+      '<div class="worldmap" id="worldmap"></div>' +
       '<div class="mkt-inline" id="mkt-inline"></div>' +
       '</div>';
     setHint(GD.I18N.T('ui.0486'));
@@ -2827,6 +2940,7 @@ UI.render = function () {
   function updateSales() {
     if (!s.sales) return;
     /* 宣发按钮不能每帧重绘：innerHTML 一换，按下的按钮就被替换，click 永远不触发 */
+    renderWorldMap();
     renderInlineMarketing();
 
     var copiesEl = byId('copies');

@@ -1078,9 +1078,14 @@
 
   E.availableScales = function (s) {
     var lv = E.unlockLevel(s);
-    if (lv >= 3) return GD.SCALES.slice();
-    var ids = (GD.UNLOCK && GD.UNLOCK.startScales) || [];
-    return GD.SCALES.filter(function (x) { return ids.indexOf(x.id) >= 0; });
+    var list = (lv >= 3) ? GD.SCALES.slice() :
+      GD.SCALES.filter(function (x) {
+        return ((GD.UNLOCK && GD.UNLOCK.startScales) || []).indexOf(x.id) >= 0;
+      });
+    /* 带 needSeats 的规模要工位数够才开放（旗舰 = 满编 8 人） */
+    return list.filter(function (x) {
+      return !x.needSeats || E.officeLevel(s) >= x.needSeats;
+    });
   };
 
   /* 下一个解锁目标（给 UI 显示进度）
@@ -1339,6 +1344,30 @@
     s.money -= cost;
     list.push(it.id);
     return true;
+  };
+
+  /* 出售设备：按原价的一半回收。
+   * 刻意不乘通胀 —— 乘了就能「早期低价买入、后期高价卖出」套利。
+   * 卖掉会掉品质加成，这是卖出的代价。 */
+  E.gearSellRate = function () {
+    return (BAL.gearSellRate == null) ? 0.5 : BAL.gearSellRate;
+  };
+
+  E.gearSellValue = function (s, id) {
+    var it = E.gearById(id);
+    if (!it) return 0;
+    return Math.round((it.cost || 0) * E.gearSellRate());
+  };
+
+  E.sellGear = function (s, id) {
+    var list = gearState(s);
+    var i = list.indexOf(id);
+    if (i < 0) return { ok: false, reason: 'missing' };
+    var gain = E.gearSellValue(s, id);
+    list.splice(i, 1);
+    s.money += gain;
+    s.gearSold = (s.gearSold || 0) + 1;
+    return { ok: true, refund: gain, id: id };
   };
 
   /* 第二轮设备的开放年份 */
@@ -2520,27 +2549,64 @@
       priceMul: 1,
       marketSpend: 0,
       marketUsed: {},
+      regionMul: {},
+      regionPrice: {},
+      regionSold: {},
+      regionRev: {},
       mktLog: [],
       log: [],
       boost: 1,
       weeks: []
     };
+    /* 地区权重在开卖时冻结：销售期横跨 20 周，跨年时年代权重会变，
+     * 不冻结的话同一部作品每周的单价基准都在漂。 */
+    var rb = E.regionBase(s);
+    s.sales.regionBase = rb.list;
+    s.sales.pbar = rb.pbar;
     s.phase = 'sales';
     s.timer = 0;
+  };
+
+  /* 按收入抽成：每笔进账按比例扣走（默认 0，关闭）。
+   * 和「固定持有成本」不同 —— 它跟收入同涨同落，不会在空窗期把玩家压死。
+   * 实测数据见 §13。 */
+  E.incomeTax = function (s, amount) {
+    var r = BAL.incomeTaxRate || 0;
+    if (r <= 0 || !(amount > 0)) return 0;
+    var t = amount * r;
+    s.money -= t;
+    s.taxTotal = (s.taxTotal || 0) + t;
+    return t;
   };
 
   E.settleWeek = function (s) {
     if (!s.sales || s.sales.index >= BAL.salesWeeks) return null;
     var i = s.sales.index;
     var frac = GD.SALES_CURVE[i] || 0.011;
-    var mkt = s.sales.marketMul || 1;
-    var copies = Math.round(s.sales.total * frac * s.sales.boost * mkt);
+    var base = s.sales.total * frac * s.sales.boost;
     var share = (s.project && s.project.coop) ? s.project.coop.share : 0;
-    var priceMul = s.sales.priceMul || 1;
-    var revenue = copies * E.platform(s).price * priceMul * (BAL.publisherCut + E.ruleDelta(s, 'cut') - share);
+    var plat = E.platform(s);
+    var cut = BAL.publisherCut + E.ruleDelta(s, 'cut') - share;
+    var regs = E.regions(s);
+    var pbar = (regs.length && regs[0].pbar) || 1;
+    /* 每个地区的收入 = 该地区销量 × 地区单价 / Pbar × 平台单价 × 分成。
+     * 除以 Pbar 是为了让「所有地区 m = 1」时总收入与旧的单地区公式完全一致。 */
+    var revFactor = plat.price * cut / pbar;
+    if (!s.sales.regionSold) s.sales.regionSold = {};
+    if (!s.sales.regionRev) s.sales.regionRev = {};
+    var copies = 0, revenue = 0;
+    regs.forEach(function (r) {
+      var c = Math.round(base * r.w * r.m);
+      var rev = c * r.price * r.priceMul * revFactor;
+      copies += c;
+      revenue += rev;
+      s.sales.regionSold[r.id] = (s.sales.regionSold[r.id] || 0) + c;
+      s.sales.regionRev[r.id] = (s.sales.regionRev[r.id] || 0) + rev;
+    });
 
     s.money += revenue;
     s.totalEarned += revenue;
+    E.incomeTax(s, revenue);
     s.fans += copies * BAL.fanPerCopy * E.traitFansMul(s) * E.bonusMul(s, 'fans') *
       E.scaleFansMul(s.project && s.project.scale ? s.project.scale.id : 'mid');
     s.sales.sold += copies;
@@ -2553,57 +2619,162 @@
     return { week: i + 1, copies: copies, revenue: revenue };
   };
 
-  /* ---------------- 宣发 ----------------
-   * 销售期随时可以打开「宣发」窗口花钱，效果作用在剩余的每一周。
-   * 每个动作有次数上限，所以是「什么时候花」的取舍，不是点满就行。 */
+  /* ---------------- 世界市场 ----------------
+   * 销量按地区拆分。权重由「年代 × 类型偏好 × 平台品牌老家」决定后归一化，
+   * 营销倍率按地区各自累计，所以「钱投到哪个市场」是一个每部都不同的决定。 */
 
-  E.marketUsed = function (s, id) {
-    var u = (s.sales && s.sales.marketUsed) || {};
+  E.regionEraW = function (yr, id) {
+    var list = GD.REGION_ERA || [];
+    for (var i = 0; i < list.length; i++) {
+      if (yr <= list[i].until) {
+        var v = list[i].w && list[i].w[id];
+        return (v == null) ? 0.01 : v;
+      }
+    }
+    return 0.01;
+  };
+
+  E.regionGenreAff = function (gid, id) {
+    var t = (GD.REGION_GENRE || {})[gid];
+    var v = t && t[id];
+    return (v == null) ? 1 : v;
+  };
+
+  E.regionBrandAff = function (brand, id) {
+    var t = (GD.REGION_BRAND || {})[brand];
+    var v = t && t[id];
+    return (v == null) ? 1 : v;
+  };
+
+  /* 归一化后的地区权重，以及单价基准 Pbar（= Σ w·p） */
+  E.regionBase = function (s) {
+    var yr = E.year(s);
+    var plat = E.platform(s);
+    var gid = (s.plan && s.plan.genre) || (s.project && s.project.genre) || 'rpg';
+    var list = [], sum = 0;
+    (GD.REGIONS || []).forEach(function (r) {
+      var w = E.regionEraW(yr, r.id) * E.regionGenreAff(gid, r.id) *
+        E.regionBrandAff(plat && plat.brand, r.id);
+      if (!(w > 0)) w = 0.01;
+      list.push({ id: r.id, name: r.name, price: r.price, w: w });
+      sum += w;
+    });
+    var pbar = 0;
+    list.forEach(function (r) { r.w = r.w / (sum || 1); pbar += r.w * r.price; });
+    list.forEach(function (r) { r.share = r.w * r.price / (pbar || 1); });
+    return { list: list, pbar: pbar || 1 };
+  };
+
+  E.regionMul = function (s, id) {
+    var m = (s.sales && s.sales.regionMul) || {};
+    var v = m[id];
+    return (v == null) ? 1 : v;
+  };
+
+  E.regionPriceMul = function (s, id) {
+    var m = (s.sales && s.sales.regionPrice) || {};
+    var v = m[id];
+    return (v == null) ? 1 : v;
+  };
+
+  /* 当前这部作品的地区权重：销售期用开卖时冻结的那份，其余时候现算 */
+  E.regionOf = function (s) {
+    if (s && s.sales && Array.isArray(s.sales.regionBase) && s.sales.regionBase.length) {
+      return { list: s.sales.regionBase, pbar: s.sales.pbar || 1 };
+    }
+    return E.regionBase(s);
+  };
+
+  /* 权重最大的地区：界面的默认投放对象 */
+  E.topRegion = function (s) {
+    var base = E.regionOf(s);
+    var best = base.list[0];
+    base.list.forEach(function (r) { if (r.w > best.w) best = r; });
+    return best ? best.id : 'home';
+  };
+
+  /* 给界面用的地区列表（含累计销量与收入） */
+  E.regions = function (s) {
+    var base = E.regionOf(s);
+    var cap = BAL.regionCap || 1.25;
+    return base.list.map(function (r) {
+      var sold = ((s.sales && s.sales.regionSold) || {})[r.id] || 0;
+      var rev = ((s.sales && s.sales.regionRev) || {})[r.id] || 0;
+      return {
+        id: r.id, name: r.name, price: r.price, w: r.w, share: r.share,
+        m: E.regionMul(s, r.id), priceMul: E.regionPriceMul(s, r.id),
+        cap: cap, sold: sold, revenue: rev, pbar: base.pbar
+      };
+    });
+  };
+
+  /* ---------------- 宣发 ----------------
+   * 销售期随时可以投，效果只作用在所选地区，且作用在剩余的每一周。
+   * 每个动作有次数上限、每个地区有叠加上限，同地区再投还会递减 ——
+   * 所以是「钱投到哪个市场、先投什么」的取舍，不是点满就行。 */
+
+  E.marketUsed = function (s, id, regionId) {
+    var rid = regionId || E.topRegion(s);
+    var u = ((s.sales && s.sales.marketUsed) || {})[rid] || {};
     return u[id] || 0;
   };
 
-  /* 列出所有宣发动作及其状态（给界面用） */
-  E.marketingList = function (s) {
+  /* 列出所选地区的宣发动作及其状态（给界面用） */
+  E.marketingList = function (s, regionId) {
+    var rid = regionId || E.topRegion(s);
+    var cap = BAL.regionCap || 1.25;
+    var cur = E.regionMul(s, rid);
+    var dampK = BAL.regionDamp || 0.55;
     var out = [];
-    var pool = GD.MARKETING || [];
-    for (var i = 0; i < pool.length; i++) {
-      var a = pool[i];
-      var used = E.marketUsed(s, a.id);
+    (GD.MARKETING || []).forEach(function (a) {
+      var used = E.marketUsed(s, a.id, rid);
       var left = Math.max(0, (a.max || 1) - used);
+      /* 第 n 个动作的增益 = 基础增益 × damp^(n-1)，再夹到地区上限 */
+      var gain = ((a.mul || 1) - 1) * Math.pow(dampK, used);
+      var real = Math.max(0, Math.min(cap, cur + gain) - cur);
       out.push({
         id: a.id, name: a.name, desc: a.desc, cost: a.cost || 0,
-        mul: a.mul || 1, priceMul: a.priceMul || 1,
+        mul: 1 + real, priceMul: a.priceMul || 1,
         fans: a.fans || 0, rep: a.rep || 0,
-        max: a.max || 1, used: used, left: left,
+        max: a.max || 1, used: used, left: left, region: rid,
+        capped: real <= 0.0001,
         affordable: s.money >= (a.cost || 0),
-        can: left > 0 && s.money >= (a.cost || 0)
+        can: left > 0 && real > 0.0001 && s.money >= (a.cost || 0)
       });
-    }
+    });
     return out;
   };
 
-  /* 做一次宣发 */
-  E.doMarketing = function (s, id) {
+  /* 做一次宣发（省略 regionId 时投给权重最大的地区） */
+  E.doMarketing = function (s, id, regionId) {
     if (!s.sales || s.phase !== 'sales') return { ok: false, reason: 'phase' };
-    var list = E.marketingList(s);
+    var rid = regionId || E.topRegion(s);
+    var list = E.marketingList(s, rid);
     var act = null;
     for (var i = 0; i < list.length; i++) if (list[i].id === id) act = list[i];
     if (!act) return { ok: false, reason: 'missing' };
     if (act.left <= 0) return { ok: false, reason: 'used' };
+    if (act.capped) return { ok: false, reason: 'capped' };
     if (s.money < act.cost) return { ok: false, reason: 'poor', cost: act.cost };
 
     s.money -= act.cost;
     s.sales.marketSpend = (s.sales.marketSpend || 0) + act.cost;
-    var cap = BAL.marketMulCap || 1.45;
-    s.sales.marketMul = Math.min(cap, (s.sales.marketMul || 1) * act.mul);
-    if (act.priceMul !== 1) s.sales.priceMul = (s.sales.priceMul || 1) * act.priceMul;
+    if (!s.sales.regionMul) s.sales.regionMul = {};
+    s.sales.regionMul[rid] = Math.min(BAL.regionCap || 1.25, E.regionMul(s, rid) + (act.mul - 1));
+    if (act.priceMul !== 1) {
+      if (!s.sales.regionPrice) s.sales.regionPrice = {};
+      s.sales.regionPrice[rid] = E.regionPriceMul(s, rid) * act.priceMul;
+    }
     if (act.fans) s.fans += act.fans;
     if (act.rep) E.addRep(s, act.rep);
     if (!s.sales.marketUsed) s.sales.marketUsed = {};
-    s.sales.marketUsed[id] = (s.sales.marketUsed[id] || 0) + 1;
+    if (!s.sales.marketUsed[rid]) s.sales.marketUsed[rid] = {};
+    s.sales.marketUsed[rid][id] = (s.sales.marketUsed[rid][id] || 0) + 1;
     if (!Array.isArray(s.sales.mktLog)) s.sales.mktLog = [];
-    s.sales.mktLog.push({ week: s.sales.index + 1, id: id, name: act.name, cost: act.cost });
-    return { ok: true, act: act };
+    s.sales.mktLog.push({ week: s.sales.index + 1, id: id, name: act.name, cost: act.cost, region: rid });
+    /* 兼容旧字段：整体倍率按权重折算，给没改的老调用方一个合理值 */
+    s.sales.marketMul = E.regions(s).reduce(function (sum, r) { return sum + r.w * r.m; }, 0);
+    return { ok: true, act: act, region: rid };
   };
 
   /* 兼容旧存档：之前卡在 pending 上的，直接清掉 */
@@ -3643,15 +3814,37 @@
     return { ok: true, cost: cost, revenue: pv.revenue, copies: pv.copies, to: pv.to, title: E.historyTitle(h) };
   };
 
+  /* 每月持有成本：办公室按等级平方收租（车库免费），设备按件收维护费。
+   * 两者都跟通胀走，后期的绝对金额自然放大。
+   * 默认 rentBase / gearUpkeep 都是 0，等于不改变现有平衡。 */
+  E.upkeepPerMonth = function (s) {
+    var infl = E.inflation(s);
+    /* 前 rentFree 个工位不收租：扩张到能做大作为止是必经路线，
+     * 对它收固定租金等于惩罚唯一正确的打法。超出部分才算「养满编」的成本。 */
+    var free = (BAL.rentFreeSeats == null) ? 5 : BAL.rentFreeSeats;
+    var lv = Math.max(0, E.officeLevel(s) - free);
+    var rent = (BAL.rentBase || 0) * lv * infl;
+    var gear = (BAL.gearUpkeep || 0) * ((s.furniture || []).length) * infl;
+    return Math.round(rent + gear);
+  };
+
   E.settleMonths = function (s) {
     var month = Math.floor(s.day / 30);
     var last = s.tailMonth || 0;
     if (month <= last) return 0;
     var per = E.monthIncome(s) + E.brandIncome(s);
+    /* 持有成本：办公室租金 + 设备维护，按月收。
+     * 默认 0（不改变现有平衡），调参见 BAL.rentBase / BAL.gearUpkeep。 */
+    var upkeep = E.upkeepPerMonth(s);
+    if (upkeep > 0) {
+      s.money -= upkeep;
+      s.upkeepTotal = (s.upkeepTotal || 0) + upkeep;
+    }
     s.tailMonth = month;
     var gained = per * (month - last);
     s.money += gained;
     s.totalEarned += gained;
+    E.incomeTax(s, gained);
     s.tailTotal = (s.tailTotal || 0) + gained;
 
     /* 破产判定：连续 N 个月付不出钱（现金为负）就清算 */

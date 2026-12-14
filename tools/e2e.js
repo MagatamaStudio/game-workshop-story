@@ -160,8 +160,9 @@ function connect(wsUrl) {
     first.genresOpen === 1 && first.themesOpen === 1 && first.scalesOpen === 1 && first.leaders === 3,
     'open=' + first.genresOpen + '/' + first.themesOpen + '/' + first.scalesOpen +
     ' · all=' + first.genres + '/' + first.themes + '/' + first.scales);
+  /* 规模现在有 4 档（含旗舰），开局四个 chip 都在，三个带锁 */
   check('开局其余选项带锁但不消失',
-    first.genres === 10 && first.themes === 10 && first.scales === 3,
+    first.genres === 10 && first.themes === 10 && first.scales === 4,
     'all=' + first.genres + '/' + first.themes + '/' + first.scales);
   check('开局显示解锁进度提示', first.unlockHint === true);
   check('解锁提示文案通顺（再做 1 部…解锁：类型）',
@@ -703,7 +704,9 @@ function connect(wsUrl) {
     GD.UI.render();
     return out;
   })()`);
-  check('企划里有 3 档规模', !scaleUI.err && scaleUI.chips === 3 && scaleUI.midOn === 1,
+  /* 4 档：小 / 中 / 大 / 旗舰（旗舰带锁，要满编工位） */
+  check('企划里有 4 档规模（旗舰锁着）',
+    !scaleUI.err && scaleUI.chips === 4 && scaleUI.midOn === 1,
     scaleUI.err || ('chips=' + scaleUI.chips + ' midOn=' + scaleUI.midOn));
   check('能选中大型', scaleUI.picked === 'large', String(scaleUI.picked));
   check('预览里显示规模与倍率',
@@ -942,6 +945,27 @@ function connect(wsUrl) {
     gearBuy.owned === 1 && moneyBeforeGear - gearBuy.money > 0,
     'owned=' + gearBuy.owned + ' paid=' + (moneyBeforeGear - gearBuy.money));
   check('买完设备办公室仍能正常渲染', gearBuy.canvasErr === null, gearBuy.canvasErr || 'ok');
+
+  /* 设备半价出售 */
+  var sellId = await evalJs(`(function () {
+    var btn = document.querySelector('#research [data-sell-gear]');
+    return btn ? btn.getAttribute('data-sell-gear') : null;
+  })()`);
+  check('已买的设备有出售按钮', !!sellId, String(sellId));
+  var moneyBeforeSell = await evalJs(`GD.getState().money`);
+  await evalJs(`document.querySelector('#research [data-sell-gear="` + sellId + `"]').click()`);
+  await sleep(260);
+  var sellAfter = await evalJs(`(function () {
+    var s = GD.getState();
+    return {
+      money: s.money,
+      owned: (s.furniture || []).length,
+      btn: document.querySelector('#research [data-sell-gear]') !== null
+    };
+  })()`);
+  check('卖设备会退钱并移出列表',
+    sellAfter.money > moneyBeforeSell && sellAfter.owned === 0 && sellAfter.btn === false,
+    'refund=' + (sellAfter.money - moneyBeforeSell) + ' owned=' + sellAfter.owned);
   await evalJs(`document.querySelector('#research [data-act="close-panel"]').click()`);
   await sleep(150);
 
@@ -1747,6 +1771,47 @@ await sleep(150);
   check('盈亏带正负号与配色',
     /^[+\u2212]/.test(salesPnl.pnl) && /good|bad/.test(salesPnl.cls),
     salesPnl.pnl + ' · ' + salesPnl.cls);
+
+  /* 世界市场：地图 + 每个地区的销量与收入表 */
+  var mapInfo = await evalJs(`(function () {
+    var rows = [].slice.call(document.querySelectorAll('#worldmap .map-row'));
+    var body = rows.filter(function (r) { return !r.classList.contains('h'); });
+    return {
+      paths: document.querySelectorAll('#worldmap .map-r').length,
+      badges: document.querySelectorAll('#worldmap .map-b').length,
+      texts: document.querySelectorAll('#worldmap .map-t').length,
+      rows: body.length,
+      first: body.length ? body[0].textContent : '',
+      cells: body.length ? body[0].querySelectorAll('span').length : 0
+    };
+  })()`);
+  check('销售页有世界地图（五个地区都可点）',
+    mapInfo.paths >= 5 && mapInfo.badges === 5, 'paths=' + mapInfo.paths + ' badges=' + mapInfo.badges);
+  check('地图上不再把文字压在图形上', mapInfo.texts === 0, 'text=' + mapInfo.texts);
+  check('地图下方每个地区一行、含份额/销量/收入',
+    mapInfo.rows === 5 && mapInfo.cells === 4 && /[0-9]/.test(mapInfo.first),
+    mapInfo.rows + ' 行 · ' + mapInfo.cells + ' 列 · ' + mapInfo.first);
+
+  var pickRegion = await evalJs(`(function () {
+    var rows = [].slice.call(document.querySelectorAll('#worldmap .map-row'))
+      .filter(function (r) { return !r.classList.contains('h'); });
+    var t = rows[rows.length - 1];
+    var id = t.getAttribute('data-region');
+    t.click();
+    return id;
+  })()`);
+  await sleep(220);
+  var afterPick = await evalJs(`(function () {
+    var on = document.querySelector('#worldmap .map-row.on');
+    var head = document.querySelector('#mkt-inline');
+    return {
+      onId: on ? on.getAttribute('data-region') : null,
+      head: head ? head.textContent.slice(0, 30) : ''
+    };
+  })()`);
+  check('点地区能切换投放对象', afterPick.onId === pickRegion,
+    '选中的是 ' + afterPick.onId + ' · ' + afterPick.head);
+  check('宣发区标题跟着地区变', afterPick.head.indexOf('投放') >= 0, afterPick.head);
 
   /* 销售期打开研究面板应冻结销售计时（否则挑研究时周数还在走） */
   var holdT0 = await evalJs(`GD.getState().sales.index`);

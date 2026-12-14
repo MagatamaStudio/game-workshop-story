@@ -1887,6 +1887,87 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mkt-sale b { font-family: var(--mono); font-size: 13px; }
 .mkt-sale b.good { color: var(--ok); }
 
+/* ---------------- 世界地图 ---------------- */
+.worldmap { margin-top: 12px; }
+.map-head {
+  font-size: 10.5px;
+  letter-spacing: 1px;
+  color: var(--dim2);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.map-hint { font-size: 10px; letter-spacing: 0; text-transform: none; opacity: .75; }
+.map-svg { width: 100%; height: 118px; display: block; margin-bottom: 6px; }
+.map-r {
+  fill: var(--panel2);
+  stroke: var(--line);
+  stroke-width: 1.4;
+  cursor: pointer;
+  transition: fill .12s, stroke .12s;
+}
+.map-r:hover { fill: var(--line2); }
+.map-r.on { fill: var(--accent2); stroke: var(--accent); }
+.map-g { cursor: pointer; }
+.map-b {
+  fill: var(--panel);
+  stroke: var(--line);
+  stroke-width: 1.2;
+  transition: fill .12s, stroke .12s;
+}
+.map-b.on { fill: var(--accent); stroke: var(--accent); }
+.map-n {
+  fill: var(--dim);
+  font-size: 8.5px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+  user-select: none;
+}
+.map-b.on + .map-n { fill: #fff; }
+
+.map-table { display: flex; flex-direction: column; gap: 2px; }
+.map-row {
+  display: grid;
+  grid-template-columns: 1fr 46px 74px 86px;
+  gap: 6px;
+  align-items: center;
+  font-size: 11.5px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.map-row.h {
+  font-size: 10px;
+  letter-spacing: .5px;
+  color: var(--dim2);
+  cursor: default;
+  padding-bottom: 2px;
+}
+.map-row.on { border-color: var(--accent); background: var(--panel2); }
+.map-row:not(.h):hover { background: var(--panel2); }
+.map-name { display: flex; align-items: center; gap: 5px; }
+.map-name i {
+  font-style: normal;
+  font-size: 9.5px;
+  width: 14px;
+  height: 14px;
+  line-height: 14px;
+  text-align: center;
+  border-radius: 50%;
+  background: var(--line2);
+  color: var(--dim);
+}
+.map-name em { font-style: normal; font-size: 10px; color: var(--accent); }
+
 /* ---------------- 销售页内嵌宣发 ---------------- */
 .mkt-inline { margin-top: 14px; }
 .mkt-head {

@@ -14,6 +14,14 @@ global.window = global;
 require('../js/config.js');
 require('../js/engine.js');
 
+/* --rent=N / --upkeep=M / --tax=P：临时覆盖持有成本与抽成，用来扫参数，不动 config.js */
+process.argv.forEach(function (a) {
+  var m = /^--(rent|upkeep)=([0-9]+)$/.exec(a);
+  if (m) global.GD.BAL[m[1] === 'rent' ? 'rentBase' : 'gearUpkeep'] = Number(m[2]);
+  var t = /^--tax=([0-9]+)$/.exec(a);
+  if (t) global.GD.BAL.incomeTaxRate = Number(t[1]) / 100;
+});
+
 var GD = global.GD;
 var E = GD.Engine;
 var BAL = GD.BAL;
@@ -44,6 +52,11 @@ var STRATEGIES = {
           for (var pi = 0; pi < plats.length; pi++) {
             for (var si = 0; si < s.staff.length; si++) {
               var plan = { genre: GENRES[gi], theme: THEMES[ti], leader: s.staff[si].id, platform: plats[pi].id, scale: 'mid' };
+              /* 钱多到没处花就押旗舰：这是它存在的意义，机器人也得会用 */
+              if (s.money > 60000000 &&
+                E.availableScales(s).some(function (x) { return x.id === 'flagship'; })) {
+                plan.scale = 'flagship';
+              }
               var pv = E.preview(s, plan);
               var value = (pv.scoreLow + pv.scoreHigh) / 2 * E.effInstall(s, plats[pi]);
               if (!best || value > best.value) best = { plan: plan, value: value };
@@ -252,10 +265,24 @@ function playOnce(seed, strat) {
     if (s.phase === 'sales' && s.sales) {
       if (!s.sales.mktDone) {
         s.sales.mktDone = 1;
-        var mkts = E.marketingList(s);
-        for (var mi = 0; mi < mkts.length; mi++) {
-          var m = mkts[mi];
-          if (m.can && s.money > m.cost * 15) E.doMarketing(s, m.id);
+        /* 分地区投放：按「权重 × 单价」从高到低铺开，每个地区买到买不动为止。
+         * 这模拟一个会算的玩家 —— 全押一个地区会先撞上地区上限。 */
+        var regs = E.regions(s).slice().sort(function (a, b) {
+          return b.w * b.price - a.w * a.price;
+        });
+        for (var ri = 0; ri < regs.length; ri++) {
+          for (var pass = 0; pass < 6; pass++) {
+            var mkts = E.marketingList(s, regs[ri].id);
+            var bought = false;
+            for (var mi = 0; mi < mkts.length; mi++) {
+              var m = mkts[mi];
+              if (m.can && s.money > m.cost * 15) {
+                E.doMarketing(s, m.id, regs[ri].id);
+                bought = true;
+              }
+            }
+            if (!bought) break;
+          }
         }
       }
       continue;
@@ -559,3 +586,30 @@ console.log('\n=== 平台使用（前五）===');
 top.forEach(function (k) {
   console.log('  ' + k + ': ' + use[k] + ' 次 (' + Math.round(use[k] / totalUse * 100) + '%)');
 });
+
+/* ---------- 现金闲置曲线（加 --curve 才打） ----------
+ * 用来回答「钱从哪一年开始过剩」：现金 / 当年收入 大于 3 基本就是躺钱了。 */
+if (process.argv.indexOf('--curve') >= 0) {
+  var yset = {};
+  rows.forEach(function (r) {
+    Object.keys(r.marks || {}).forEach(function (y) { yset[y] = 1; });
+  });
+  var ys = Object.keys(yset).map(Number).sort(function (a, b) { return a - b; });
+  console.log('\n=== 现金闲置曲线（各局中位） ===');
+  console.log('  年份 |  年初现金 |  当年收入 |  当年成本 | 现金/收入');
+  ys.forEach(function (y) {
+    var cash = [], rev = [], cost = [];
+    rows.forEach(function (r) {
+      if (r.marks && r.marks[y] != null) cash.push(r.marks[y]);
+      var rv = 0, cs = 0;
+      (r.trace || []).forEach(function (t) {
+        if (t.year === y) { rv += t.rev || 0; cs += t.cost || 0; }
+      });
+      rev.push(rv); cost.push(cs);
+    });
+    var c = med(cash), rv2 = med(rev), cs2 = med(cost);
+    console.log('  ' + y + ' | ' + (c / 1e6).toFixed(1) + 'M' +
+      ' | ' + (rv2 / 1e6).toFixed(1) + 'M' + ' | ' + (cs2 / 1e6).toFixed(1) + 'M' +
+      ' | ' + (rv2 > 0 ? (c / rv2).toFixed(1) + 'x' : '-'));
+  });
+}

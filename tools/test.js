@@ -381,7 +381,20 @@ function playOne(s, plan, choice) {
   ok('12 周全部结算', s.sales.index === BAL.salesWeeks);
   ok('周销量累计接近总量', Math.abs(sum - s.sales.total) < s.sales.total * 0.08,
     sum + ' vs ' + s.sales.total);
-  ok('收入 = 销量 × 单价 × 到手比例', near(s.sales.revenue, s.sales.sold * E.platform(s).price * GD.BAL.publisherCut, 1));
+  /* 有了世界市场之后，收入不再等于「总销量 × 平台单价」：
+   * 每个地区按自己的单价卖，再除以单价基准 Pbar 归一化。
+   * 这里核对这条精确关系，以及「各地区销量之和 = 总销量」。 */
+  var regs = E.regions(s);
+  var expRev = 0, expCopies = 0;
+  regs.forEach(function (r) {
+    expRev += r.sold * r.price * r.priceMul;
+    expCopies += r.sold;
+  });
+  expRev = expRev / regs[0].pbar * E.platform(s).price * GD.BAL.publisherCut;
+  ok('收入 = Σ(地区销量 × 地区单价) / Pbar × 平台单价 × 分成',
+    Math.abs(s.sales.revenue - expRev) < Math.max(1, expRev * 1e-6),
+    Math.round(s.sales.revenue) + ' vs ' + Math.round(expRev));
+  ok('各地区销量之和等于总销量', expCopies === s.sales.sold, expCopies + ' vs ' + s.sales.sold);
   ok('售完不再结算', E.settleWeek(s) === null);
 })();
 
@@ -422,9 +435,11 @@ function playOne(s, plan, choice) {
   ok('记入历史', s.history.length === 1);
 
   var eventCost = (s.sales && s.sales.eventCost) || 0;
-  var expected = before - r.cost + r.revenue + (s.tailTotal || 0) - eventCost;
+  /* 收入要扣掉抽成：进账记在 revenue/tailTotal 里，但抽成是另一笔流出 */
+  var expected = before - r.cost + r.revenue + (s.tailTotal || 0) - eventCost - (s.taxTotal || 0);
   ok('资金账目对得上', Math.abs(s.money - expected) < 1,
-    'money=' + Math.round(s.money) + ' expected=' + Math.round(expected));
+    'money=' + Math.round(s.money) + ' expected=' + Math.round(expected) +
+    ' 抽成=' + Math.round(s.taxTotal || 0));
 
   ok('可以进入下一部', E.nextRound(s) === true);
   ok('下一部回到企划', s.phase === 'planning' && s.round === 2);
@@ -584,7 +599,9 @@ function playOne(s, plan, choice) {
   s.day = 30;
   var before = s.money;
   var gained = E.settleMonths(s);
-  ok('跨月结算长尾', Math.abs(gained - 1800) < 1 && Math.abs(s.money - before - 1800) < 1);
+  var net = 1800 * (1 - (GD.BAL.incomeTaxRate || 0));
+  ok('跨月结算长尾', Math.abs(gained - 1800) < 1 && Math.abs(s.money - before - net) < 1,
+    '到手 ' + Math.round(s.money - before) + ' / 抽成后应得 ' + Math.round(net));
   ok('同月不重复结算', E.settleMonths(s) === 0);
 
   var rep = E.offline(E.newGame(), 8 * 3600);
@@ -2655,7 +2672,17 @@ function playOne(s, plan, choice) {
 /* ---------- 规模（小 / 中 / 大） ---------- */
 (function () {
   var s = E.newGame();
-  ok('一共 3 档规模', GD.SCALES.length === 3, String(GD.SCALES.length));
+  ok('一共 4 档规模（含旗舰）', GD.SCALES.length === 4, String(GD.SCALES.length));
+  ok('旗舰规模要「解锁到顶 + 满编工位」两个条件', (function () {
+    var a = E.newGame();
+    var atStart = E.availableScales(a).some(function (x) { return x.id === 'flagship'; });
+    a.seats = 8;                                   /* 只有工位，解锁等级还是 0 */
+    var seatsOnly = E.availableScales(a).some(function (x) { return x.id === 'flagship'; });
+    a.history = [{ genre: 'rpg', theme: 'fantasy' }, { genre: 'rpg', theme: 'fantasy' },
+      { genre: 'rpg', theme: 'fantasy' }];         /* 解锁到顶 */
+    var both = E.availableScales(a).some(function (x) { return x.id === 'flagship'; });
+    return atStart === false && seatsOnly === false && both === true;
+  })());
   ok('默认是中型', s.plan.scale === 'mid', s.plan.scale);
   ok('未知规模退回中型', E.scale('nope').id === 'mid', E.scale('nope').id);
 
@@ -2786,9 +2813,12 @@ function playOne(s, plan, choice) {
   ok('能宣发', r.ok === true, JSON.stringify(r));
   ok('宣发扣钱', Math.abs(s.money - (money0 - MKT.streamer.cost)) < 1,
     Math.round(money0 - s.money) + ' vs ' + MKT.streamer.cost);
-  ok('宣发倍率生效',
-    Math.abs(s.sales.marketMul - Math.min(GD.BAL.marketMulCap || 9, MKT.streamer.mul)) < 1e-9,
-    String(s.sales.marketMul) + ' vs ' + MKT.streamer.mul);
+  var rid = E.topRegion(s);
+  ok('宣发倍率生效（只作用在所选地区）',
+    Math.abs(E.regionMul(s, rid) - MKT.streamer.mul) < 1e-9,
+    String(E.regionMul(s, rid)) + ' vs ' + MKT.streamer.mul);
+  ok('别的地区没被带上', Math.abs(E.regionMul(s, 'other') - 1) < 1e-9,
+    String(E.regionMul(s, 'other')));
   ok('记了花费与日志',
     s.sales.marketSpend === MKT.streamer.cost && (s.sales.mktLog || []).length === 1,
     JSON.stringify(s.sales.mktLog));
@@ -2805,12 +2835,28 @@ function playOne(s, plan, choice) {
   ok('宣发后销量明显高于不宣发', w.copies > wBase.copies * 1.05,
     w.copies + ' vs 基准 ' + wBase.copies);
 
-  /* 可重复的动作用到上限 */
-  E.doMarketing(s, 'forum');
-  E.doMarketing(s, 'forum');
-  E.doMarketing(s, 'forum');
-  ok('论坛投放最多 3 次', E.doMarketing(s, 'forum').reason === 'used',
-    String(E.marketingList(s).filter(function (x) { return x.id === 'forum'; })[0].left));
+  /* 可重复的动作用到上限。这里换一个地区：
+   * 主打地区刚才被 streamer 顶到 1.16，再投两次就会先撞上地区上限。 */
+  E.doMarketing(s, 'forum', 'other');
+  E.doMarketing(s, 'forum', 'other');
+  E.doMarketing(s, 'forum', 'other');
+  ok('论坛投放最多 3 次', E.doMarketing(s, 'forum', 'other').reason === 'used',
+    String(E.marketingList(s, 'other').filter(function (x) { return x.id === 'forum'; })[0].left));
+
+  /* 地区上限：同一个地区一直投，会先被上限挡住，而不是无限叠 */
+  var sCap = E.newGame();
+  sCap.money = 1e9;
+  sCap.phase = 'sales';
+  sCap.project = { coop: null, cost: 1 };
+  sCap.sales = { index: 0, total: 100000, sold: 0, revenue: 0, adUsed: 0, boost: 1,
+    marketMul: 1, priceMul: 1, marketSpend: 0, marketUsed: {}, mktLog: [], weeks: [] };
+  E.marketingList(sCap, 'home').forEach(function (a) {
+    for (var k = 0; k < a.max; k++) E.doMarketing(sCap, a.id, 'home');
+  });
+  ok('同一地区叠到上限就停',
+    E.regionMul(sCap, 'home') <= (GD.BAL.regionCap || 1.25) + 1e-9,
+    String(E.regionMul(sCap, 'home')));
+  ok('撞上限后返回 capped', E.doMarketing(sCap, 'esports', 'home').reason !== undefined);
 
   /* 降价：销量上去、单价下来 */
   var s2 = E.newGame();
@@ -2819,11 +2865,14 @@ function playOne(s, plan, choice) {
   s2.project = { coop: null, cost: 1 };
   s2.sales = { index: 3, total: 100000, sold: 0, revenue: 0, adUsed: 0, boost: 1,
     marketMul: 1, priceMul: 1, marketSpend: 0, marketUsed: {}, mktLog: [], weeks: [] };
+  var rid3 = E.topRegion(s2);
   ok('能限时降价', E.doMarketing(s2, 'discount').ok === true);
-  ok('降价压低单价', Math.abs(s2.sales.priceMul - MKT.discount.priceMul) < 1e-9, String(s2.sales.priceMul));
-  ok('降价拉高销量',
-    Math.abs(s2.sales.marketMul - Math.min(GD.BAL.marketMulCap || 9, MKT.discount.mul)) < 1e-9,
-    String(s2.sales.marketMul));
+  ok('降价压低该地区单价',
+    Math.abs(E.regionPriceMul(s2, rid3) - MKT.discount.priceMul) < 1e-9,
+    String(E.regionPriceMul(s2, rid3)));
+  ok('降价拉高该地区销量',
+    Math.abs(E.regionMul(s2, rid3) - MKT.discount.mul) < 1e-9,
+    String(E.regionMul(s2, rid3)));
 
   /* 倍率封顶 */
   var s6 = E.newGame();
@@ -3337,7 +3386,9 @@ function playOne(s, plan, choice) {
   /* 做完 3 部：规模全开，没有下一个目标 */
   s.history.push({ genre: 'action', theme: 'cyber' });
   ok('解锁：3 部后等级 3', E.unlockLevel(s) === 3);
-  ok('解锁：3 部后规模全开', E.availableScales(s).length === GD.SCALES.length,
+  /* 3 部之后解锁等级到顶，但旗舰还要工位够 —— 这里是车库 3 工位，所以是 3 档 */
+  ok('解锁：3 部后规模全开（旗舰仍需工位）',
+    E.availableScales(s).length === GD.SCALES.length - 1,
     String(E.availableScales(s).length));
   ok('解锁：全解锁后没有下一个目标', E.nextUnlock(s) === null);
 
@@ -3355,7 +3406,13 @@ function playOne(s, plan, choice) {
   ok('解锁：NG+ 第二轮开局内容全开', E.unlockLevel(ng) === 3 &&
     E.availableGenres(ng).length === GD.GENRES.length &&
     E.availableThemes(ng, 'rpg').length === GD.THEMES.length &&
-    E.availableScales(ng).length === GD.SCALES.length);
+    E.availableScales(ng).length === GD.SCALES.length - 1);
+  ok('解锁：NG+ 满编工位后旗舰也开', (function () {
+    var g = E.newGame();
+    g.ng = 1;
+    g.seats = 8;
+    return E.availableScales(g).length === GD.SCALES.length;
+  })());
   ok('解锁：NG+ 不再显示解锁提示', E.nextUnlock(ng) === null);
 
   /* 旧存档（没有 history 字段）不能崩 */
@@ -3987,6 +4044,160 @@ function playOne(s, plan, choice) {
   var d = salesState();
   ok('销售期能读到成本', typeof d.project.cost === 'number' && d.project.cost > 0,
     String(d.project.cost));
+})();
+
+/* ---------------- 按收入抽成 ---------------- */
+(function () {
+  var saved = GD.BAL.incomeTaxRate;
+
+  GD.BAL.incomeTaxRate = 0;
+  var a = E.newGame();
+  ok('抽成关掉时不影响进账', E.incomeTax(a, 1000) === 0 && a.taxTotal === undefined);
+
+  GD.BAL.incomeTaxRate = 0.10;
+  var b = E.newGame();
+  var m0 = b.money;
+  var t = E.incomeTax(b, 1000);
+  ok('抽成按比例扣', Math.abs(t - 100) < 1e-9, String(t));
+  ok('抽成真的从现金里扣掉', Math.abs(b.money - (m0 - 100)) < 1e-9,
+    Math.round(m0 - b.money) + ' 扣掉了');
+  ok('抽成累计记在 taxTotal', Math.abs(b.taxTotal - 100) < 1e-9, String(b.taxTotal));
+  ok('收入为 0 时不抽', E.incomeTax(b, 0) === 0);
+
+  /* 抽成跟收入同频：收入高才抽得多，不会在没收入时扣钱 */
+  var c = E.newGame();
+  var before = c.money;
+  E.incomeTax(c, 0);
+  ok('没收入时现金不变', c.money === before, String(c.money - before));
+
+  /* 卖一部作品：收入要按抽成后的净额进账 */
+  GD.BAL.incomeTaxRate = 0.10;
+  var d = E.newGame();
+  d.review = { scores: [6, 6, 7, 6], total: 25, revealed: 4, totalShown: true };
+  d.project = { quality: 30 };
+  E.startSales(d);
+  var m1 = d.money;
+  var gross = 0;
+  for (var i = 0; i < GD.BAL.salesWeeks; i++) gross += E.settleWeek(d).revenue;
+  var netGain = d.money - m1;
+  ok('销售进账扣了抽成', Math.abs(netGain - gross * 0.9) < 1, Math.round(netGain) + ' vs ' + Math.round(gross * 0.9));
+  ok('抽成总额对得上', Math.abs(d.taxTotal - gross * 0.1) < 1, Math.round(d.taxTotal) + ' vs ' + Math.round(gross * 0.1));
+
+  GD.BAL.incomeTaxRate = saved;
+})();
+
+/* ---------------- 世界市场 ---------------- */
+(function () {
+  var s = E.newGame();
+  E.startProject(s, { genre: 'rpg', theme: 'fantasy', leader: s.staff[0].id, platform: 'arc72', scale: 'mid', name: '' });
+
+  var base = E.regionBase(s);
+  ok('世界市场有 5 个地区', base.list.length === 5, String(base.list.length));
+  var wsum = base.list.reduce(function (a, r) { return a + r.w; }, 0);
+  ok('地区权重归一化到 1', Math.abs(wsum - 1) < 1e-9, wsum.toFixed(6));
+  var pbar = base.list.reduce(function (a, r) { return a + r.w * r.price; }, 0);
+  ok('单价基准 Pbar = Σ(w × 单价)', Math.abs(base.pbar - pbar) < 1e-9,
+    base.pbar.toFixed(6) + ' vs ' + pbar.toFixed(6));
+  var shareSum = base.list.reduce(function (a, r) { return a + r.share; }, 0);
+  ok('收入占比之和为 1', Math.abs(shareSum - 1) < 1e-9, shareSum.toFixed(6));
+
+  ok('北美单价高于本土', (function () {
+    var na = base.list.filter(function (r) { return r.id === 'na'; })[0];
+    var home = base.list.filter(function (r) { return r.id === 'home'; })[0];
+    return na.price > home.price;
+  })());
+
+  /* 类型偏好要真的改变地区权重（1972 年北美权重最大，不会翻盘，
+   * 所以这里比的是「本土权重」，不是「谁排第一」） */
+  var s2 = E.newGame();
+  E.startProject(s2, { genre: 'shooter', theme: 'warring', leader: s2.staff[0].id, platform: 'arc72', scale: 'mid', name: '' });
+  var wRpgHome = E.regionBase(s).list.filter(function (r) { return r.id === 'home'; })[0].w;
+  var wShooterHome = E.regionBase(s2).list.filter(function (r) { return r.id === 'home'; })[0].w;
+  ok('类型偏好会改变地区权重', wRpgHome > wShooterHome,
+    'rpg 本土 ' + wRpgHome.toFixed(3) + ' vs 射击本土 ' + wShooterHome.toFixed(3));
+
+  /* 基线不变：所有地区 m=1 时，收入仍等于 销量 × 平台单价 × 分成 */
+  var sales = E.newGame();
+  sales.review = { scores: [6, 6, 7, 6], total: 25, revealed: 4, totalShown: true };
+  sales.project = { quality: 30 };
+  E.startSales(sales);
+  var wk = 0;
+  for (var i = 0; i < GD.BAL.salesWeeks; i++) wk += E.settleWeek(sales).revenue;
+  var expect = sales.sales.sold * E.platform(sales).price * GD.BAL.publisherCut;
+  ok('不投营销时基线不变（收入 ≈ 销量 × 单价 × 分成）',
+    Math.abs(wk - expect) < Math.max(1, expect * 0.01),
+    Math.round(wk) + ' vs ' + Math.round(expect));
+
+  /* 分地区营销：只影响所选地区 */
+  var m = E.newGame();
+  m.money = 1e9;
+  m.phase = 'sales';
+  m.project = { coop: null, cost: 1 };
+  m.sales = { index: 0, total: 100000, sold: 0, revenue: 0, adUsed: 0, boost: 1,
+    marketMul: 1, priceMul: 1, marketSpend: 0, marketUsed: {}, mktLog: [], weeks: [] };
+  E.doMarketing(m, 'streamer', 'eu');
+  ok('营销只加在指定地区', E.regionMul(m, 'eu') > 1.1 && E.regionMul(m, 'asia') === 1,
+    'eu=' + E.regionMul(m, 'eu').toFixed(2) + ' asia=' + E.regionMul(m, 'asia'));
+  ok('次数也按地区各记一份',
+    E.marketUsed(m, 'streamer', 'eu') === 1 && E.marketUsed(m, 'streamer', 'asia') === 0);
+  ok('同地区第二个动作会递减', (function () {
+    var before = E.regionMul(m, 'eu');
+    E.doMarketing(m, 'forum', 'eu');
+    var gain1 = before - 1;
+    var gain2 = E.regionMul(m, 'eu') - before;
+    return gain2 > 0 && gain2 < gain1;
+  })());
+  ok('地区叠到上限就不再涨', (function () {
+    for (var k = 0; k < 12; k++) E.doMarketing(m, 'forum', 'eu');
+    return E.regionMul(m, 'eu') <= (GD.BAL.regionCap || 1.25) + 1e-9;
+  })(), String(E.regionMul(m, 'eu')));
+})();
+
+/* ---------------- 设备出售 ---------------- */
+(function () {
+  var s = E.newGame();
+  s.money = 1e9;
+  var g = GD.GEAR[0];
+  ok('能买到设备', E.buyGear(s, g.id) === true && E.hasGear(s, g.id) === true);
+
+  var val = E.gearSellValue(s, g.id);
+  ok('回收价 = 原价 × 50%', val === Math.round(g.cost * 0.5), val + ' vs ' + Math.round(g.cost * 0.5));
+
+  /* 回收价不乘通胀：否则「早期低价买入、后期高价卖出」就能套利 */
+  var later = E.newGame();
+  later.day = 360 * 28;
+  var val2 = E.gearSellValue(later, g.id);
+  ok('回收价不随通胀上涨（防套利）', val2 === val, val2 + ' vs ' + val);
+
+  var money0 = s.money;
+  var r = E.sellGear(s, g.id);
+  ok('能卖掉设备', r.ok === true && r.refund === val, JSON.stringify(r));
+  ok('卖掉后从列表里消失', E.hasGear(s, g.id) === false);
+  ok('卖掉会退钱', s.money === money0 + val, Math.round(s.money - money0) + ' vs ' + val);
+  ok('卖掉记了次数', s.gearSold === 1, String(s.gearSold));
+  ok('卖不存在的设备会被拒', E.sellGear(s, g.id).reason === 'missing');
+
+  /* 卖了再买回是按全价，净亏一半，不构成套利 */
+  var money1 = s.money;
+  E.buyGear(s, g.id);
+  ok('买回按全价，卖-买净亏', s.money < money1, Math.round(money1 - s.money) + ' 买回花了');
+
+  /* 卖掉设备后品质加成要真的消失 —— 必须挑一件真的加品质的设备，
+   * GD.GEAR[0] 是办公室，加的是房间加成不是品质。 */
+  var qg = null;
+  GD.GEAR.forEach(function (x) {
+    if (!qg && x.eff && x.eff.quality && !E.gearFrom(x)) qg = x;
+  });
+  ok('找到一件加品质的设备', !!qg, qg ? qg.name : 'none');
+  if (qg) {
+    var qs = E.newGame();
+    qs.money = 1e9;
+    E.buyGear(qs, qg.id);
+    var q0 = E.baseQuality(qs, 'rpg', 'fantasy', qs.staff[0].id, 1, 'mid');
+    E.sellGear(qs, qg.id);
+    var q1 = E.baseQuality(qs, 'rpg', 'fantasy', qs.staff[0].id, 1, 'mid');
+    ok('卖掉设备后品质下降', q1 < q0, q0.toFixed(2) + ' → ' + q1.toFixed(2));
+  }
 })();
 
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');

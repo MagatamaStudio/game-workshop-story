@@ -1132,7 +1132,12 @@ GD.DECLARATIONS_RETRY = [
     { id: 'mid', name: '中型', short: '中', desc: '均衡，默认',
       cost: 1.00, days: 1.00, sales: 1.00, quality: 1.00 },
     { id: 'large', name: '大型', short: '大', desc: '成本高、周期长，上限也高',
-      cost: 1.60, days: 1.30, sales: 1.50, quality: 1.10 }
+      cost: 1.60, days: 1.30, sales: 1.50, quality: 1.10 },
+    /* 旗舰：后期钱多到没处花时的出口。要满编 8 工位才开放 ——
+     * 它是「押一部大的」这个决策，不是给中盘用的。
+     * 回报率 2.30/2.50 = 0.92，略低于大型的 0.94，但绝对利润大得多。 */
+    { id: 'flagship', name: '旗舰', short: '旗', desc: '押上全公司，周期长，品质上限更高',
+      cost: 2.50, days: 1.45, sales: 1.95, quality: 1.25, needSeats: 8 }
   ];
 
   /* 宣发动作：销售期随时可以打开「宣发」窗口花钱，作用在剩余所有周上。
@@ -1145,6 +1150,53 @@ GD.DECLARATIONS_RETRY = [
     { id: 'patch', name: '口碑补丁', desc: '修 bug、认真回应差评', cost: 90000, mul: 1.05, rep: 2, max: 2 },
     { id: 'discount', name: '限时降价', desc: '销量上去，单价下来', cost: 0, mul: 1.15, priceMul: 0.88, max: 1 }
   ];
+
+  /* ---------------- 世界市场 ----------------
+   * 销量按地区拆分：每个地区有权重 w（Σw = 1）、单价 price、营销倍率 m。
+   *   copies_i = copies × w_i × m_i
+   *   revenue  = Σ(copies_i × p_i) / Pbar × 平台单价 × 分成   （Pbar = Σ w_i p_i）
+   * m 全为 1 时 Pbar 正好把地区单价归一化掉，收入与旧的单地区公式完全一致，
+   * 所以「不投营销」的基线一分不变 —— 之前的平衡不用重做。 */
+  GD.REGIONS = [
+    { id: 'home', name: '本土', price: 1.00 },
+    { id: 'na', name: '北美', price: 1.12 },
+    { id: 'eu', name: '欧洲', price: 1.08 },
+    { id: 'asia', name: '亚洲', price: 0.80 },
+    { id: 'other', name: '其他', price: 0.60 }
+  ];
+
+  /* 各年代的地区权重（未归一化；引擎里再乘类型与平台品牌偏好后归一化） */
+  GD.REGION_ERA = [
+    { until: 1979, w: { home: 0.18, na: 0.52, eu: 0.18, asia: 0.08, other: 0.04 } },
+    { until: 1989, w: { home: 0.28, na: 0.40, eu: 0.20, asia: 0.08, other: 0.04 } },
+    { until: 1999, w: { home: 0.34, na: 0.30, eu: 0.21, asia: 0.10, other: 0.05 } },
+    { until: 9999, w: { home: 0.30, na: 0.28, eu: 0.21, asia: 0.15, other: 0.06 } }
+  ];
+
+  /* 类型偏好：同一部作品在不同市场吃得开程度不同，
+   * 这样「这部该主打哪个市场」每部都有不同答案，而不是永远押同一个地区。 */
+  GD.REGION_GENRE = {
+    rpg:      { home: 1.25, na: 0.95, eu: 0.90, asia: 1.10, other: 0.70 },
+    action:   { home: 1.00, na: 1.15, eu: 1.00, asia: 0.90, other: 0.80 },
+    shooter:  { home: 0.85, na: 1.30, eu: 1.05, asia: 0.80, other: 0.70 },
+    adv:      { home: 1.20, na: 0.90, eu: 0.95, asia: 1.05, other: 0.75 },
+    sim:      { home: 1.05, na: 0.95, eu: 1.20, asia: 0.95, other: 0.90 },
+    puzzle:   { home: 1.10, na: 1.00, eu: 1.05, asia: 0.95, other: 0.85 },
+    sports:   { home: 0.90, na: 1.25, eu: 1.15, asia: 0.85, other: 0.80 },
+    strategy: { home: 1.15, na: 0.90, eu: 1.15, asia: 0.95, other: 0.70 },
+    horror:   { home: 0.95, na: 1.20, eu: 1.00, asia: 0.85, other: 0.80 },
+    rhythm:   { home: 1.20, na: 0.85, eu: 1.00, asia: 1.10, other: 0.70 }
+  };
+
+  /* 平台品牌的老家：雅达瑞在北美、天任在本土，同一个平台换到别的市场底子就不同 */
+  GD.REGION_BRAND = {
+    '雅达瑞': { home: 0.70, na: 1.30, eu: 1.00, asia: 0.60, other: 0.70 },
+    '天任':   { home: 1.15, na: 1.00, eu: 1.00, asia: 1.00, other: 0.95 },
+    '世加':   { home: 0.95, na: 1.05, eu: 1.05, asia: 0.90, other: 0.90 },
+    '索妮':   { home: 1.10, na: 1.00, eu: 1.05, asia: 1.00, other: 0.90 },
+    '微硬':   { home: 0.80, na: 1.25, eu: 1.05, asia: 0.90, other: 0.90 },
+    '平果':   { home: 0.90, na: 1.10, eu: 1.00, asia: 1.10, other: 1.00 }
+  };
 
   GD.BAL = {
     startMoney: 620000,
@@ -1331,6 +1383,23 @@ GD.DECLARATIONS_RETRY = [
     salesWeeks: 20,
     salesWeekSeconds: 1.5,
     marketMulCap: 1.35,        // 宣发叠加后的销量倍率上限，防止买满就无敌
+    /* 持有成本：只对设备收维护费，不收办公室租金。
+     * 租金试过三版（线性/平方/前 5 工位免租）全部把机器人打崩：
+     * 收入是「一部作品结算一大笔」的离散跳跃，租金是连续流出，
+     * 中间一个空档（大作失败、等档期）就吃穿现金，破产 104 / 277 次。
+     * 设备维护是可选的（不买就不付），配上半价出售才有完整的买-用-卖闭环。 */
+    rentBase: 0,
+    gearUpkeep: 3000,          // 每件设备每月维护费（× 通胀）
+    /* 按收入抽成：每笔进账扣 10%。
+     * 租金试过三版全崩（见 §13），因为它按月固定收、不看收入；
+     * 抽成跟现金流同频，收入差的年份抽得少，所以不会把人压死。
+     * 实测：现金中位 $546.70M → $415.97M，破产 13 → 17，四局仍全部通关。 */
+    incomeTaxRate: 0.10,
+    gearSellRate: 0.5,         // 设备回收价 = 原价 × 这个比例（不乘通胀，防套利）
+    /* 世界市场：分地区营销的上限与递减。
+     * 没有递减的话最优解永远是「全押单价最高的地区」，分地区就退化成单选题。 */
+    regionCap: 1.25,           // 单个地区的营销叠加上限
+    regionDamp: 0.55,          // 同地区每多一个动作，增益按这个系数打折
     salesBase: 16000,
     adCost: 50000,
     adBoost: 1.4,

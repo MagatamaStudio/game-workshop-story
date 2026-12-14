@@ -136,6 +136,10 @@
       push('marketing.' + m.id + '.desc', m, 'desc');
     });
 
+    (GD.REGIONS || []).forEach(function (r) {
+      push('region.' + r.id + '.name', r, 'name');
+    });
+
     (GD.CUSTOM_TEMPLATES || []).forEach(function (t) {
       (t.names || []).forEach(function (nm, i) {
         push('custom.' + t.id + '.name.' + i, t.names, i);
