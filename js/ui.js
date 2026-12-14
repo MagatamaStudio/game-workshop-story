@@ -1705,13 +1705,15 @@ UI.render = function () {
       }
     }
 
-    /* 版面变了（小决定弹出、日志行数变化）会让绝对定位的虫子
-     * 落到按钮上面去，所以变了就重新验一遍位置。 */
+    /* 版面变了（日志行数变化）会让绝对定位的虫子落到按钮上面去，所以变了就重新验一遍位置。
+     * 但小决定弹出时卡片会变高、日志整体下移：这时候重排会把虫子挤到小决定底下，
+     * 放不下就被当成「溜走」收掉 —— 玩家看到的就是「小决定一来虫子全没了」。
+     * 这段时间计时本来就是冻住的，位置也一并冻住，等小决定关掉再重排。 */
     var logEl = byId('devlog');
     var sig = (s.micro ? 'm' : '-') + '|' + (logEl ? Math.round(logEl.getBoundingClientRect().height) : 0) +
       '|' + Math.round(layer.getBoundingClientRect().height) +
       '|' + Math.round(window.innerHeight) + '|' + Math.round(window.innerWidth);
-    if (b.sig !== sig) {
+    if (!microOn && b.sig !== sig) {
       b.sig = sig;
       for (var vi = b.list.length - 1; vi >= 0; vi--) {
         var vb = b.list[vi];

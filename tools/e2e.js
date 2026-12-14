@@ -1611,14 +1611,23 @@ await sleep(150);
     return { n: document.querySelectorAll('#bug-layer .bug').length };
   })()`);
   await sleep(1500);   /* 远超 0.6 秒寿命 */
-  var freezeAfter = await evalJs(`({
-    n: document.querySelectorAll('#bug-layer .bug').length,
-    esc: GD.getState().project.bugEscaped || 0
-  })`);
+  var freezeAfter = await evalJs(`(function () {
+    var bugs = [].slice.call(document.querySelectorAll('#bug-layer .bug'));
+    var s = GD.getState();
+    var hit = 0;
+    bugs.forEach(function (b) {
+      var r = b.getBoundingClientRect();
+      if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b) hit++;
+    });
+    return { n: bugs.length, esc: s.project.bugEscaped || 0, hit: hit };
+  })()`);
   check('小决定显示期间虫子计时冻结（不会白白溜走）',
     freezeCount0 > 0 && freezeAfter.n >= freezeRes.n && freezeAfter.esc === freezeEsc0,
     '虫子 ' + freezeRes.n + ' → ' + freezeAfter.n +
     ' · 溜走 ' + freezeEsc0 + ' → ' + freezeAfter.esc);
+  check('小决定显示期间虫子仍然点得到（不会被挤到弹窗底下）',
+    freezeAfter.n > 0 && freezeAfter.hit === freezeAfter.n,
+    '可点 ' + freezeAfter.hit + ' / ' + freezeAfter.n);
 
   /* 关掉小决定，虫子应该恢复计时并正常溜走。
    * 期间可能又自然弹出新的小决定（会再次冻结），所以边等边清。 */
