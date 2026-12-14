@@ -3997,6 +3997,37 @@
     /* salesHold 是界面用的瞬时标记，不能跟着存档走：
      * 存成 true 再读回来，销售期会永久冻结。 */
     s.salesHold = false;
+
+    /* 世界市场之前，宣发是全局的：marketUsed 是扁平的 {动作: 次数}，
+     * marketMul / priceMul 也是单个数字。现在按地区分开记。
+     * 老存档迁移：把旧的全局次数与倍率抄给每个地区 ——
+     * 语义上这些动作「已经用过了」，不能读档后重买一遍。 */
+    if (s.sales && s.sales.marketUsed && typeof s.sales.marketUsed === 'object') {
+      var mu = s.sales.marketUsed;
+      var flat = false;
+      Object.keys(mu).forEach(function (k) { if (typeof mu[k] === 'number') flat = true; });
+      var rids = (GD.REGIONS || []).map(function (r) { return r.id; });
+      if (flat) {
+        var migrated = {};
+        rids.forEach(function (rid) { migrated[rid] = {}; });
+        Object.keys(mu).forEach(function (k) {
+          if (typeof mu[k] !== 'number') return;
+          rids.forEach(function (rid) { migrated[rid][k] = mu[k]; });
+        });
+        s.sales.marketUsed = migrated;
+      }
+      var cap = BAL.regionCap || 1.25;
+      if (!s.sales.regionMul && (s.sales.marketMul || 1) > 1) {
+        var rm = {};
+        rids.forEach(function (rid) { rm[rid] = Math.min(cap, s.sales.marketMul); });
+        s.sales.regionMul = rm;
+      }
+      if (!s.sales.regionPrice && (s.sales.priceMul || 1) !== 1) {
+        var rp = {};
+        rids.forEach(function (rid) { rp[rid] = s.sales.priceMul; });
+        s.sales.regionPrice = rp;
+      }
+    }
     if (!Array.isArray(s.history)) s.history = [];
     if (!Array.isArray(s.rivals) || !s.rivals.length) {
       s.rivals = GD.RIVALS.map(function (d) {

@@ -4086,6 +4086,50 @@ function playOne(s, plan, choice) {
   GD.BAL.incomeTaxRate = saved;
 })();
 
+/* ---------------- 旧存档：全局宣发 → 分地区 ---------------- */
+(function () {
+  var s = E.newGame();
+  s.phase = 'sales';
+  s.project = { coop: null, cost: 1 };
+  s.sales = { index: 3, total: 100000, sold: 0, revenue: 0, adUsed: 0, boost: 1,
+    marketMul: 1.2, priceMul: 0.88, marketSpend: 180000,
+    marketUsed: { streamer: 1, forum: 2 }, mktLog: [], weeks: [] };
+  var back = E.deserialize(E.serialize(s));
+  ok('旧存档：扁平次数被迁成按地区记',
+    back.sales.marketUsed.home && back.sales.marketUsed.home.streamer === 1,
+    JSON.stringify(back.sales.marketUsed.home));
+  ok('旧存档：每个地区都记了同一份次数',
+    ['home', 'na', 'eu', 'asia', 'other'].every(function (r) {
+      return back.sales.marketUsed[r].streamer === 1 && back.sales.marketUsed[r].forum === 2;
+    }),
+    JSON.stringify(back.sales.marketUsed.na));
+  ok('旧存档：读档后不能再买一次已经用过的动作',
+    E.marketingList(back, 'home').filter(function (a) { return a.id === 'streamer'; })[0].left === 0,
+    String(E.marketingList(back, 'home').filter(function (a) { return a.id === 'streamer'; })[0].left));
+  ok('旧存档：全局倍率抄给了每个地区',
+    Math.abs(E.regionMul(back, 'na') - 1.2) < 1e-9, String(E.regionMul(back, 'na')));
+  ok('旧存档：全局单价倍率也抄了',
+    Math.abs(E.regionPriceMul(back, 'eu') - 0.88) < 1e-9, String(E.regionPriceMul(back, 'eu')));
+
+  /* 新格式存档不能被二次迁移搞坏 */
+  var n = E.newGame();
+  n.phase = 'sales';
+  n.project = { coop: null, cost: 1 };
+  n.sales = { index: 0, total: 100000, sold: 0, revenue: 0, adUsed: 0, boost: 1,
+    marketMul: 1, priceMul: 1, marketSpend: 0,
+    marketUsed: { home: { streamer: 1 }, na: {} }, regionMul: { home: 1.16 },
+    mktLog: [], weeks: [] };
+  var n2 = E.deserialize(E.serialize(n));
+  ok('新存档：分地区次数原样保留',
+    n2.sales.marketUsed.home.streamer === 1 && !n2.sales.marketUsed.na.streamer,
+    JSON.stringify(n2.sales.marketUsed));
+
+  /* 没有 sales 的老存档不崩 */
+  var z = E.newGame();
+  z.sales = null;
+  ok('没在卖的老存档也能读', !!E.deserialize(E.serialize(z)));
+})();
+
 /* ---------------- 世界市场 ---------------- */
 (function () {
   var s = E.newGame();
