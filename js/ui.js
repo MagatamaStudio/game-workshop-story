@@ -2813,8 +2813,9 @@ UI.render = function () {
       GD.I18N.T('ui.0450') + (r.rep || 0) + ' / 100</b></div>' +
       GD.I18N.T('ui.0451') + num(r.fans) + '</b></div>' +
       GD.I18N.T('ui.0452') + money(r.earned) + '</b></div>' +
-      GD.I18N.T('ui.0780') + (r.dominance || 0) + GD.I18N.T('ui.0781') +
-      esc(domTierName(r.dominanceTier || 0)) + '</b></div>' +
+      '<div class="done-row"><span>' + esc(String(GD.I18N.T('ui.0780')).trim()) + '</span><b>' +
+      (r.dominance || 0) + GD.I18N.T('ui.0781') + esc(domTierName(r.dominanceTier || 0)) +
+      GD.I18N.T('ui.0786') + '</b></div>' +
       '</div>' +
       GD.I18N.T('ui.0453') +
       GD.I18N.T('ui.0454') + ((s.ng || 0) + 1) + GD.I18N.T('ui.0455') +
@@ -2996,8 +2997,10 @@ UI.render = function () {
       '<div class="sales-acts">' +
       GD.I18N.T('ui.0484') + money(GD.BAL.adCost) +
       GD.I18N.T('ui.0485') + Math.round((GD.BAL.adBoost - 1) * 100) + '%</button></div>' +
+      '<div class="sales-cols">' +
       '<div class="worldmap" id="worldmap"></div>' +
       '<div class="mkt-inline" id="mkt-inline"></div>' +
+      '</div>' +
       '</div>';
     setHint(GD.I18N.T('ui.0486'));
   }

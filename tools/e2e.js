@@ -1801,6 +1801,23 @@ await sleep(150);
     mapInfo.rows === 5 && mapInfo.cells === 4 && /[0-9]/.test(mapInfo.first),
     mapInfo.rows + ' 行 · ' + mapInfo.cells + ' 列 · ' + mapInfo.first);
 
+  /* 世界市场与投放地区应在同一行并排，而不是上下两长条 */
+  var salesCols = await evalJs(`(function () {
+    var map = document.getElementById('worldmap');
+    var mkt = document.getElementById('mkt-inline');
+    if (!map || !mkt) return { ok: false };
+    var a = map.getBoundingClientRect(), b = mkt.getBoundingClientRect();
+    return {
+      ok: true,
+      sameParent: map.parentElement === mkt.parentElement &&
+        map.parentElement.classList.contains('sales-cols'),
+      sideBySide: Math.abs(a.top - b.top) < 2 && b.left >= a.right - 1
+    };
+  })()`);
+  check('世界市场与投放地区并排',
+    salesCols.ok === true && salesCols.sameParent === true && salesCols.sideBySide === true,
+    JSON.stringify(salesCols));
+
   var pickRegion = await evalJs(`(function () {
     var rows = [].slice.call(document.querySelectorAll('#worldmap .map-row'))
       .filter(function (r) { return !r.classList.contains('h'); });
@@ -2508,6 +2525,24 @@ await sleep(150);
   check('结局页有 NG+ 按钮', ngUI.has === true && ngUI.label.indexOf('NG+') >= 0, ngUI.label);
   check('结局页说明保留了什么',
     ngUI.note.indexOf('收藏') >= 0 && ngUI.note.indexOf('粉丝') >= 0, ngUI.note);
+
+  /* 结局页排版：所有内容必须留在 .ending 卡片内，不能漏到 #stage 当兄弟节点 */
+  var endLayout = await evalJs(`(() => {
+    const st = GD.getState();
+    st.phase = 'ending';
+    GD.UI.render();
+    return {
+      hasEnding: !!document.querySelector('.ending'),
+      btnInside: !!document.querySelector('.ending [data-act="ngplus"]'),
+      noteInside: !!document.querySelector('.ending .ending-note'),
+      rows: document.querySelectorAll('.ending .done-row').length,
+      stageKids: document.querySelectorAll('#stage > *').length
+    };
+  })()`);
+  check('结局页按钮与说明都在卡片内',
+    endLayout.hasEnding && endLayout.btnInside && endLayout.noteInside, JSON.stringify(endLayout));
+  check('结局页统计行含垄断度', endLayout.rows >= 7, 'rows=' + endLayout.rows);
+  check('结局页只有一张卡片', endLayout.stageKids === 1, 'kids=' + endLayout.stageKids);
 
   var ng2 = await evalJs(`(() => {
     document.querySelector('[data-act="ngplus"]').click();

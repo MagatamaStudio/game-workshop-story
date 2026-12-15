@@ -2185,3 +2185,17 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mu-tro-name { flex: 1; }
 .mu-tro b { font-family: var(--mono); }
 .mu-years { margin-top: 6px; font-size: 11px; color: var(--dim2); }
+
+/* ---------- 发售页：世界市场与投放地区并排 ---------- */
+.sales-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  gap: 14px;
+  align-items: start;
+  margin-top: 12px;
+}
+.sales-cols .worldmap { margin-top: 0; }
+.sales-cols .mkt-inline { margin-top: 0; }
+@media (max-width: 700px) {
+  .sales-cols { grid-template-columns: 1fr; gap: 10px; }
+}
