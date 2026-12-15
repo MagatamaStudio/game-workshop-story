@@ -1882,13 +1882,16 @@ await sleep(150);
       secs: d.querySelectorAll('.pm-sec').length,
       rows: d.querySelectorAll('.pm-row').length,
       hasBar: !!d.querySelector('.pm-row .pm-bar i'),
-      hasUp: !!d.querySelector('.pm-row.up')
+      hasUp: !!d.querySelector('.pm-row.up'),
+      hasPrev: !!d.querySelector('.pm-prev'),
+      prevText: (d.querySelector('.pm-prev') || {}).textContent || ''
     };
   })()`);
   check('结算页有设计复盘面板', pm.has === true && pm.summary.length > 0, pm.summary);
   check('复盘分评分 / 销量两段', pm.secs === 2, 'secs=' + pm.secs);
   check('复盘列出各维度影响条', pm.rows >= 3 && pm.hasBar === true && pm.hasUp === true,
     'rows=' + pm.rows);
+  check('复盘有「与上一部」对比行', pm.hasPrev === true && pm.prevText.length > 0, pm.prevText);
 
   await evalJs(`document.querySelector('[data-act="next"]').click()`);
   await sleep(300);

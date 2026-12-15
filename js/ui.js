@@ -3030,7 +3030,7 @@ UI.render = function () {
     }
     return out;
   }
-  function postmortemHtml(r) {
+  function postmortemHtml(r, prev) {
     if (!r || !r.report) return '';
     var pm = E.postmortem(r.report, r.total);
     if (!pm) return '';
@@ -3052,7 +3052,18 @@ UI.render = function () {
     html += '<div class="pm-sec"><div class="pm-head">' + GD.I18N.T('ui.pm.sales') +
       '<em>' + num(pm.sales.total) + GD.I18N.T('ui.pm.unitC') + '</em></div>';
     html += pmRowsHtml(pm.sales.rows, false);
-    html += '</div></details>';
+    html += '</div>';
+    /* 与上一部对比：评分差 + 销量变化百分比 */
+    if (prev && prev.total != null) {
+      var dScore = r.total - prev.total;
+      var pct = prev.copies > 0 ? (r.copies - prev.copies) / prev.copies * 100 : 0;
+      html += '<div class="pm-prev">' + GD.I18N.T('ui.pm.prev') + ': ' +
+        GD.I18N.T('ui.pm.prevScore') + ' ' + (dScore >= 0 ? '+' : '−') + Math.abs(dScore) + GD.I18N.T('ui.pm.pt') +
+        ' · ' + GD.I18N.T('ui.pm.prevSales') + ' ' + (pct >= 0 ? '+' : '−') + Math.abs(pct).toFixed(0) + '%</div>';
+    } else {
+      html += '<div class="pm-prev none">' + GD.I18N.T('ui.pm.firstWork') + '</div>';
+    }
+    html += '</details>';
     return html;
   }
 
@@ -3081,7 +3092,7 @@ UI.render = function () {
         (s.lastXp.ups.length ? ' · ' + s.lastXp.ups.map(function (x) { return E.staffById(s, x.id).name + GD.I18N.T('ui.0505') + x.level; }).join(GD.I18N.T('ui.0506')) : '') +
         '</div>' : '') +
       GD.I18N.T('ui.0507') +
-      postmortemHtml(r) +
+      postmortemHtml(r, (s.history && s.history.length >= 2) ? s.history[s.history.length - 2] : null) +
       '</div>';
     setHint(GD.I18N.T('ui.0508'));
   }
