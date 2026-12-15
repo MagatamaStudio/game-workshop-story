@@ -2072,9 +2072,11 @@ UI.render = function () {
       s.history.length + '</button>' +
       '<button class="tab' + (tab === 'combo' ? ' on' : '') + GD.I18N.T('ui.0294') +
       cst.have + ' / ' + cst.total + '</button>' +
+      '<button class="tab' + (tab === 'museum' ? ' on' : '') + '" data-atab="museum">' +
+      GD.I18N.T('ui.mu.tab') + '</button>' +
       '</div>' +
       '<div class="panel-scroll">' +
-      (tab === 'combo' ? archiveComboBody(cst) : archiveWorksBody()) +
+      (tab === 'combo' ? archiveComboBody(cst) : tab === 'museum' ? archiveMuseumBody() : archiveWorksBody()) +
       '</div></div>';
     el.archive.innerHTML = html;
   }
@@ -2147,6 +2149,67 @@ UI.render = function () {
       '<span class="cm-cell top">' + GD.THEMES[2].icon + GD.I18N.T('ui.0308') +
       GD.I18N.T('ui.0309') +
       '</div>';
+    return html;
+  }
+
+  /* 博物馆：生涯统计 + 名人堂 + 系列族谱 + 奖杯柜 */
+  function muHue(id) {
+    var h = 0;
+    id = String(id || '');
+    for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 360;
+    return h;
+  }
+
+  function archiveMuseumBody() {
+    var md = E.museumData(s);
+    if (!s.history.length) return GD.I18N.T('ui.mu.empty');
+    var html = '<div class="mu-wrap">' +
+      '<div class="mu-stats">' +
+      '<div class="mu-stat"><b>' + num(md.totals.works) + '</b><span>' + GD.I18N.T('ui.mu.works') + '</span></div>' +
+      '<div class="mu-stat"><b>' + num(md.totals.copies) + '</b><span>' + GD.I18N.T('ui.mu.copies') + '</span></div>' +
+      '<div class="mu-stat"><b>' + money(md.totals.revenue) + '</b><span>' + GD.I18N.T('ui.mu.revenue') + '</span></div>' +
+      '<div class="mu-stat"><b>' + md.totals.best + '</b><span>' + GD.I18N.T('ui.mu.best') + '</span></div>' +
+      '</div>';
+
+    /* 名人堂 Top 5 */
+    html += '<div class="mu-sec"><div class="mu-head">' + GD.I18N.T('ui.mu.hall') + '</div><div class="mu-hall">';
+    md.top.forEach(function (it, i) {
+      var h = it.h;
+      var g = E.genre(h.genre), th = E.theme(h.theme);
+      var cls = h.total >= 26 ? 'good' : h.total >= 20 ? '' : 'bad';
+      html += '<div class="mu-card' + (i === 0 ? ' first' : '') + '">' +
+        '<div class="mu-rank">' + (i + 1) + '</div>' +
+        '<div class="mu-cover" style="--mu-h:' + muHue(h.genre) + '">' + (g ? g.icon : '?') + '</div>' +
+        '<div class="mu-info"><div class="mu-title">' + esc(E.histName(h)) + '</div>' +
+        '<div class="mu-meta">' + esc(g ? g.name : '') + ' · ' + esc(th ? th.name : '') + ' · ' + esc(E.histDate(h)) + '</div>' +
+        '<div class="mu-meta">' + num(h.copies || 0) + GD.I18N.T('ui.pm.unitC') + ' · ' + money(h.revenue || 0) + '</div></div>' +
+        '<div class="mu-score ' + cls + '">' + h.total + '<span>/40</span></div></div>';
+    });
+    html += '</div></div>';
+
+    /* 系列族谱 */
+    if (md.series.length) {
+      html += '<div class="mu-sec"><div class="mu-head">' + GD.I18N.T('ui.mu.series') + '</div>';
+      md.series.forEach(function (se) {
+        html += '<div class="mu-series"><span class="mu-series-name">' + esc(se.title || '—') + '</span>' +
+          '<span class="mu-series-n">' + se.count + GD.I18N.T('ui.mu.worksUnit') + '</span>' +
+          '<span class="mu-series-best">' + GD.I18N.T('ui.mu.best') + ' ' + se.best + '</span></div>';
+      });
+      html += '</div>';
+    }
+
+    /* 奖杯柜 */
+    html += '<div class="mu-sec"><div class="mu-head">' + GD.I18N.T('ui.mu.trophy') + '</div><div class="mu-trophies">';
+    GD.AWARD_CATS.forEach(function (c) {
+      var n = md.byCat[c.id] || 0;
+      html += '<div class="mu-tro' + (n ? ' has' : '') + '"><span class="mu-tro-icon">' + c.icon + '</span>' +
+        '<span class="mu-tro-name">' + esc(GD.I18N.T('award.' + c.id + '.name')) + '</span><b>' + n + '</b></div>';
+    });
+    html += '</div>';
+    if (md.gotyYears.length) {
+      html += '<div class="mu-years">' + GD.I18N.T('ui.mu.goty') + ': ' + md.gotyYears.join(' · ') + '</div>';
+    }
+    html += '</div></div>';
     return html;
   }
 

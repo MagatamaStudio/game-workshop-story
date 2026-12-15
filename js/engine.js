@@ -3971,6 +3971,44 @@
     };
   };
 
+  /* 博物馆：名人堂 / 系列族谱 / 奖杯柜的原始数据。只读，不改数值。 */
+  E.museumData = function (s) {
+    var hist = (s && s.history) || [];
+    var top = hist.map(function (h, i) { return { h: h, idx: i }; });
+    top.sort(function (a, b) {
+      return (b.h.total || 0) - (a.h.total || 0) ||
+        (b.h.copies || 0) - (a.h.copies || 0) ||
+        (b.h.revenue || 0) - (a.h.revenue || 0);
+    });
+    top = top.slice(0, 5);
+    var totals = { works: hist.length, copies: 0, revenue: 0, best: 0 };
+    hist.forEach(function (h) {
+      totals.copies += h.copies || 0;
+      totals.revenue += h.revenue || 0;
+      if ((h.total || 0) > totals.best) totals.best = h.total || 0;
+    });
+    var byCat = {}, gotyYears = [];
+    (s.awards || []).forEach(function (a) {
+      if (!a) return;
+      if (a.cat) byCat[a.cat] = (byCat[a.cat] || 0) + 1;
+      if (a.cat === 'goty') gotyYears.push(a.year);
+    });
+    var map = {};
+    hist.forEach(function (h) {
+      if (!h.seriesKey) return;
+      var se = map[h.seriesKey];
+      if (!se) se = map[h.seriesKey] = { key: h.seriesKey, title: '', count: 0, best: 0, parts: [] };
+      if (!se.title && h.seriesTitle) se.title = h.seriesTitle;
+      se.count = Math.max(se.count, h.seq || 1);
+      if ((h.total || 0) > se.best) se.best = h.total || 0;
+      se.parts.push(h.seq || 1);
+    });
+    var series = [];
+    for (var k in map) series.push(map[k]);
+    series.sort(function (a, b) { return b.count - a.count || b.best - a.best; });
+    return { top: top, totals: totals, byCat: byCat, gotyYears: gotyYears, series: series };
+  };
+
   E.offline = function (s, realSeconds) {
     var elapsed = Math.max(0, Math.min(realSeconds, BAL.offlineCapHours * 3600));
     var budgetDays = Math.min((elapsed / 3600) * BAL.offlineDaysPerHour, BAL.offlineMaxDays);

@@ -4269,5 +4269,38 @@ function playOne(s, plan, choice) {
   ok('复盘：老历史不崩', E.postmortem(undefined, 20) === null);
 })();
 
+/* ---------------- 博物馆 ---------------- */
+(function () {
+  var s = E.newGame();
+  var r1 = playOne(s, { genre: 'rpg', theme: 'fantasy', leader: s.staff[0].id });
+  var md = E.museumData(s);
+  ok('博物馆：生涯统计作品数一致', md.totals.works === s.history.length && md.totals.works === 1,
+    String(md.totals.works));
+  ok('博物馆：名人堂含这部作品', md.top.length === 1 && md.top[0].h.total === r1.total);
+  ok('博物馆：总销量等于作品销量', md.totals.copies === r1.copies);
+  ok('博物馆：没有系列时返回空数组', md.series.length === 0);
+
+  var fake = E.newGame();
+  fake.history = [
+    { total: 20, copies: 100, revenue: 1, genre: 'rpg', theme: 'fantasy' },
+    { total: 35, copies: 50, revenue: 1, genre: 'rpg', theme: 'fantasy' },
+    { total: 30, copies: 500, revenue: 1, genre: 'rpg', theme: 'fantasy' }
+  ];
+  var md2 = E.museumData(fake);
+  ok('博物馆：名人堂按评分降序',
+    md2.top[0].h.total === 35 && md2.top[1].h.total === 30 && md2.top[2].h.total === 20);
+  ok('博物馆：只取前五', md2.top.length <= 5, String(md2.top.length));
+
+  var sf = E.newGame();
+  sf.history = [
+    { total: 30, genre: 'rpg', theme: 'fantasy', seriesKey: 's0', seriesTitle: '星海', seq: 2, copies: 1, revenue: 1 },
+    { total: 28, genre: 'rpg', theme: 'fantasy', seriesKey: 's0', seriesTitle: '星海', seq: 3, copies: 1, revenue: 1 }
+  ];
+  var mds = E.museumData(sf);
+  ok('博物馆：系列按最大编号计数',
+    mds.series.length === 1 && mds.series[0].count === 3 && mds.series[0].title === '星海',
+    JSON.stringify(mds.series));
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

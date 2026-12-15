@@ -2076,10 +2076,15 @@ await sleep(150);
       if (combo) combo.click();
       out.comboRows = document.querySelectorAll('#archive .cm-row').length;
       out.comboWorks = document.querySelectorAll('#archive .arch-row').length;
+      var museum = document.querySelector('#archive [data-atab="museum"]');
+      if (museum) museum.click();
+      out.museumHall = document.querySelectorAll('#archive .mu-card').length;
+      out.museumStats = document.querySelectorAll('#archive .mu-stat').length;
+      out.museumTro = document.querySelectorAll('#archive .mu-tro').length;
     } catch (e) { out.err = String((e && e.message) || e); }
     return out;
   })()`);
-  check('作品集有两个页签', !archTabs.err && archTabs.tabs === 2,
+  check('作品集有三个页签', !archTabs.err && archTabs.tabs === 3,
     archTabs.err || ('tabs=' + archTabs.tabs));
   check('作品页签只显示作品列表',
     archTabs.worksRows >= 1 && archTabs.worksCombo === 0,
@@ -2087,6 +2092,11 @@ await sleep(150);
   check('组合页签不再拖着长列表',
     archTabs.comboRows === 11 && archTabs.comboWorks === 0,
     'cmRows=' + archTabs.comboRows + ' works=' + archTabs.comboWorks);
+  check('博物馆有名人堂', !archTabs.err && archTabs.museumHall >= 1,
+    archTabs.err || ('cards=' + archTabs.museumHall));
+  check('博物馆有生涯统计与奖杯柜',
+    archTabs.museumStats === 4 && archTabs.museumTro === 6,
+    'stats=' + archTabs.museumStats + ' tro=' + archTabs.museumTro);
   await evalJs(`document.querySelector('#archive [data-atab="works"]').click()`);
 
   /* 解锁与王牌达成都会弹提示（引擎队列 -> UI 取走） */
