@@ -140,7 +140,7 @@
     if (ui.bound) return;      /* 只绑一次：界面初始化失败后重挂载不会重复响应 */
     ui.bound = true;
     document.addEventListener('click', function (ev) {
-      var t = ev.target.closest('[data-bug],[data-lang],[data-slot-rename],[data-slot-save],[data-slot-load],[data-slot-del],[data-act],[data-plan],[data-choice],[data-mode],[data-micro],[data-hire],[data-fire],[data-room],[data-port],[data-portto],[data-custom],[data-dec],[data-scn],[data-scng],[data-scn-back],[data-research],[data-rtab],[data-gear],[data-poach],[data-acquire],[data-mpick],[data-rebuild],[data-buyback],[data-train],[data-atab],[data-mkt],[data-region],[data-sell-gear]');
+      var t = ev.target.closest('[data-bug],[data-lang],[data-slot-rename],[data-slot-save],[data-slot-load],[data-slot-del],[data-act],[data-plan],[data-choice],[data-mode],[data-micro],[data-hire],[data-fire],[data-room],[data-port],[data-portto],[data-custom],[data-dec],[data-scn],[data-scng],[data-scn-back],[data-research],[data-rtab],[data-gear],[data-poach],[data-acquire],[data-mpick],[data-rebuild],[data-buyback],[data-train],[data-retain],[data-staff-open],[data-atab],[data-mkt],[data-region],[data-sell-gear]');
       if (!t) return;
 
       /* 捉虫：点掉一只 bug，立刻换成品质 */
@@ -401,6 +401,25 @@
       if (hireId) {
         if (E.hire(s, hireId)) { GD.SFX.hire(); renderTeam(); if (hooks.onSave) hooks.onSave(); UI.render(); }
         else { GD.SFX.bad(); }
+        return;
+      }
+      var retainId = t.getAttribute('data-retain');
+      if (retainId) {
+        var rt = E.retainStaff(s, retainId);
+        if (rt.ok) {
+          GD.SFX.hire();
+          UI.toast('🤝 ' + rt.name + GD.I18N.T('ui.stf.retained') + money(rt.cost) + GD.I18N.T('ui.0031'));
+          renderTeam();
+          if (hooks.onSave) hooks.onSave();
+          UI.render();
+        } else { GD.SFX.bad(); }
+        return;
+      }
+      var staffOpenId = t.getAttribute('data-staff-open');
+      if (staffOpenId) {
+        ui.staffOpen = (ui.staffOpen === staffOpenId) ? null : staffOpenId;
+        GD.SFX.click();
+        renderTeam();
         return;
       }
       var trainId = t.getAttribute('data-train');
@@ -974,6 +993,15 @@ UI.render = function () {
       }
     }
     if (news.length && el.archive && !el.archive.hidden) renderArchive();
+
+    /* 员工退休：进员工墙，弹一条提示 */
+    var stfNews = E.drainStaffNews(s);
+    for (var sti = 0; sti < stfNews.length; sti++) {
+      var sn = stfNews[sti];
+      UI.toast(GD.I18N.T('ui.stf.newsRetire', { name: sn.name, years: sn.years }));
+      if (el.team && !el.team.hidden) renderTeam();
+      if (el.archive && !el.archive.hidden) renderArchive();
+    }
 
     /* 对手动向：崛起 / 下滑 */
     var rvNews = E.drainRivalNews(s);
@@ -1894,7 +1922,12 @@ UI.render = function () {
     var html = '<div class="panel-card">' +
       GD.I18N.T('ui.0189') +
       '<div class="panel-sub">' + esc(room.name) + ' · ' + s.staff.length + ' / ' + s.seats +
-      GD.I18N.T('ui.0190') + money(E.teamSalary(s)) + GD.I18N.T('ui.0191') + Math.round(s.rep || 0) + '</div></div>' +
+      GD.I18N.T('ui.0190') + money(E.teamSalary(s)) + GD.I18N.T('ui.0191') + Math.round(s.rep || 0) +
+      (function () {
+        var n = 0;
+        s.staff.forEach(function (x) { if (E.loyaltyState(x) !== 'ok') n++; });
+        return n ? ' · ' + GD.I18N.T('ui.stf.slackCount', { n: n }) : '';
+      })() + '</div></div>' +
       GD.I18N.T('ui.0192') +
       '<div class="panel-scroll">';
 
@@ -1908,24 +1941,53 @@ UI.render = function () {
     html += '<div class="staff-list">';
     s.staff.forEach(function (st) {
       var mo = Math.round(E.moraleOf(st)), stm = Math.round(E.staminaOf(st));
+      var loy = Math.round(E.loyaltyOf(st));
+      var lstate = E.loyaltyState(st);
       var mood = E.moodLabel(st);
+      var hireYr = st.hiredYear != null ? st.hiredYear : GD.BAL.startYear;
+      var lifeTxt = GD.I18N.T('ui.stf.life', {
+        genre: E.genre(E.staffFavoriteGenre(st)).name,
+        lv: E.masteryLevel(st),
+        pct: E.masteryLevel(st),
+        years: Math.max(0, E.year(s) - hireYr),
+        retire: E.staffRetireYear(st)
+      });
       html += '<div class="staff-row">' +
         '<div class="avatar sm">' + avatarSvg(st.seed) + '</div>' +
         '<div class="staff-main">' +
-        '<div class="staff-name">' + esc(staffName(st)) +
+        '<div class="staff-name"><button class="staff-open" data-staff-open="' + st.id + '">' + esc(staffName(st)) + '</button>' +
         ' <span class="lv">Lv ' + st.level + '</span>' +
         ' <span class="role">' + esc(GD.STAT_NAMES[st.role]) + '</span>' +
-        ' <span class="mood-tag' + (mood === GD.I18N.T('ui.0194') ? '' : ' low') + '">' + mood + '</span></div>' +
+        ' <span class="mood-tag' + (mood === GD.I18N.T('ui.0194') ? '' : ' low') + '">' + mood + '</span>' +
+        (lstate !== 'ok' ? ' <span class="mood-tag slacking">' + GD.I18N.T('ui.stf.' + lstate) + '</span>' : '') +
+        '</div>' +
         '<div class="staff-stats">' + esc(statLine(st.stats)) + '</div>' +
+        '<div class="staff-life">' + esc(lifeTxt) + '</div>' +
         '<div class="moods">' +
         GD.I18N.T('ui.0195') + mo + '%"></b></i><em>' + mo + '</em></span>' +
         GD.I18N.T('ui.0196') + stm + '%"></b></i><em>' + stm + '</em></span>' +
+        GD.I18N.T('ui.stf.barLoyalty') + loy + '%"></b></i><em>' + loy + '</em></span>' +
         '</div>' +
         traitChips(st) +
         xpBar(st) +
+        (ui.staffOpen === st.id ? '<div class="staff-detail">' +
+          (st.quote ? '<div>“' + esc(st.quote) + '”</div>' : '') +
+          '<div>' + GD.I18N.T('ui.stf.detailYear') + hireYr + ' · ' +
+          GD.I18N.T('ui.stf.detailMastery') + (st.mastery || 0) + '</div>' +
+          '<div>' + (function () {
+            var bw = E.staffBestWork(s, st.id);
+            return bw ? GD.I18N.T('ui.stf.detailBest') + esc(bw.name || '') + ' · ' + bw.total + ' / 40'
+              : GD.I18N.T('ui.stf.detailNone');
+          })() + '</div>' +
+          '</div>' : '') +
         '</div>' +
         '<div class="staff-side">' +
         '<div class="staff-salary">' + money(E.effSalary(s, st)) + GD.I18N.T('ui.0197') +
+        (E.loyaltyOf(st) < 30 ? (function () {
+          var rb = E.retainBlock(s, st.id);
+          return '<button class="ghost tiny retain" data-retain="' + st.id + '"' + (rb ? ' disabled' : '') + '>' +
+            GD.I18N.T('ui.stf.retain') + money(E.retainCost(s, st)) + '</button>';
+        })() : '') +
         (function () {
           var tb = E.trainBlock(s, st.id);
           var label = tb === 'done' ? GD.I18N.T('ui.0198') : tb === 'max' ? GD.I18N.T('ui.0199') : money(E.trainCost(s, st));
@@ -2292,7 +2354,21 @@ UI.render = function () {
     if (md.gotyYears.length) {
       html += '<div class="mu-years">' + GD.I18N.T('ui.mu.goty') + ': ' + md.gotyYears.join(' · ') + '</div>';
     }
-    html += '</div></div>';
+    html += '</div>';
+
+    /* 员工墙：只记退休的人 */
+    if (Array.isArray(s.staffRetired) && s.staffRetired.length) {
+      html += '<div class="mu-sec"><div class="mu-head">' + GD.I18N.T('ui.stf.wall') + '</div>';
+      s.staffRetired.slice().reverse().forEach(function (st) {
+        html += '<div class="mu-series"><span class="mu-series-name">' + esc(st.name) + '</span>' +
+          '<span class="mu-series-n">' + esc(GD.STAT_NAMES[st.role] || '') + ' · ' + st.from + '–' + st.to + '</span>' +
+          '<span class="mu-series-best">' + st.years + GD.I18N.T('ui.stf.years') +
+          (st.best ? ' · ' + GD.I18N.T('ui.stf.best') + esc(st.bestTitle || '') + ' ' + st.best : '') +
+          '</span></div>';
+      });
+      html += '</div>';
+    }
+    html += '</div>';
     return html;
   }
 

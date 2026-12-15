@@ -4385,5 +4385,125 @@ function playOne(s, plan, choice) {
     E.chooseScenario(mr, 'mono') === true && !!E.scenarioGenreOf(mr));
 })();
 
+/* ---------------- 员工人生线 ---------------- */
+(function () {
+  var s = E.newGame();
+  var st = s.staff[0];
+  ok('员工：初始忠诚 60', E.loyaltyOf(st) === 60);
+  ok('员工：忠诚 60 稳定且无摸鱼倍率',
+    E.loyaltyState(st) === 'ok' && E.loyaltySlackMul(st) === 1);
+  ok('员工：忠诚 15-29 是松懈，倍率 0.97',
+    E.loyaltyState({ loyalty: 20 }) === 'slack' && E.loyaltySlackMul({ loyalty: 20 }) === 0.97);
+  ok('员工：忠诚 <15 是摸鱼，倍率 0.90',
+    E.loyaltyState({ loyalty: 5 }) === 'lazy' && E.loyaltySlackMul({ loyalty: 5 }) === 0.90);
+  ok('员工：摸鱼会掉速度和品质', (function () {
+    var m = E.moodMul({ morale: 72, stamina: 100, loyalty: 5 });
+    return Math.abs(m.quality - 0.90) < 1e-9 && Math.abs(m.speed - 0.90) < 1e-9;
+  })());
+
+  var s2 = E.newGame();
+  s2.plan.leader = s2.staff[0].id;
+  s2.review = { total: 30 };
+  s2.project = { elapsed: 100, modeQSum: 0, crunchTime: 0 };
+  E.settleMood(s2);
+  ok('员工：完成一部忠诚 +2', s2.staff[0].loyalty === 62, String(s2.staff[0].loyalty));
+  ok('员工：主创熟练 +2，其他人 +1',
+    s2.staff[0].mastery === 2 && s2.staff[1].mastery === 1,
+    s2.staff[0].mastery + ' / ' + s2.staff[1].mastery);
+
+  var s3 = E.newGame();
+  s3.plan.leader = s3.staff[0].id;
+  s3.review = { total: 36 };
+  s3.project = { elapsed: 100, modeQSum: 0, crunchTime: 0 };
+  s3.staff.forEach(function (x) { x.loyalty = 50; });
+  E.settleMood(s3);
+  ok('员工：高分忠诚 +3（共 +5）', s3.staff[0].loyalty === 55, String(s3.staff[0].loyalty));
+
+  var s4 = E.newGame();
+  s4.plan.leader = s4.staff[0].id;
+  s4.review = { total: 20 };
+  s4.project = { elapsed: 100, modeQSum: 0, crunchTime: 100 };
+  s4.staff.forEach(function (x) { x.loyalty = 50; x.morale = 72; });
+  E.settleMood(s4);
+  ok('员工：低分 -4、赶工 -6（50+2-4-6=42）', s4.staff[0].loyalty === 42,
+    String(s4.staff[0].loyalty));
+
+  var q1 = E.newGame(), q2 = E.newGame();
+  q2.staff.forEach(function (x) { x.loyalty = 5; });
+  var a1 = E.baseQuality(q1, 'rpg', 'fantasy', q1.staff[0].id, 1, 'mid');
+  var a2 = E.baseQuality(q2, 'rpg', 'fantasy', q2.staff[0].id, 1, 'mid');
+  ok('员工：摸鱼真的拉低品质', a2 < a1, a1.toFixed(2) + ' → ' + a2.toFixed(2));
+
+  var fav = E.newGame();
+  var lead = fav.staff[0];
+  var favG = E.staffFavoriteGenre(lead);
+  var otherG = GD.GENRES.filter(function (g) { return g.id !== favG; })[0].id;
+  var mf = E.qualityFactors(fav, favG, 'fantasy', lead.id, 1, 'mid').factors;
+  var mg = E.qualityFactors(fav, otherG, 'fantasy', lead.id, 1, 'mid').factors;
+  ok('员工：主创擅长本类型 ×1.04，其他类型 ×1',
+    Math.abs(mf.specialty - 1.04) < 1e-9 && Math.abs(mg.specialty - 1) < 1e-9,
+    favG + ' ' + mf.specialty + ' / ' + mg.specialty);
+
+  ok('员工：熟练阈值 5/12/22/35/50', (function () {
+    return E.masteryLevel({ mastery: 0 }) === 0 &&
+      E.masteryLevel({ mastery: 5 }) === 1 &&
+      E.masteryLevel({ mastery: 12 }) === 2 &&
+      E.masteryLevel({ mastery: 22 }) === 3 &&
+      E.masteryLevel({ mastery: 35 }) === 4 &&
+      E.masteryLevel({ mastery: 50 }) === 5;
+  })());
+  ok('员工：熟练封顶 +5%', Math.abs(E.masteryMul({ mastery: 999 }) - 1.05) < 1e-9);
+
+  var r = E.newGame();
+  r.money = 1e9;
+  r.staff[0].loyalty = 10;
+  var cost = E.retainCost(r, r.staff[0]);
+  var before = r.money;
+  ok('员工：提振扣钱并回忠诚', E.retainStaff(r, r.staff[0].id).ok === true &&
+    r.staff[0].loyalty === 40 && r.money === before - cost,
+    r.staff[0].loyalty + ' ' + (before - r.money));
+  ok('员工：同一部不能重复提振', E.retainStaff(r, r.staff[0].id).reason === 'done');
+  ok('员工：忠诚够高不用提振', E.retainBlock(r, r.staff[1].id) === 'ok');
+
+  var t = E.newGame();
+  t.money = 1e9;
+  var l0 = t.staff[0].loyalty;
+  E.trainStaff(t, t.staff[0].id);
+  ok('员工：培训 +3 忠诚', t.staff[0].loyalty === l0 + 3, String(t.staff[0].loyalty));
+  var tb = E.newGame();
+  tb.money = 1e9;
+  tb.staff.forEach(function (x) { x.loyalty = 50; });
+  E.teamBuild(tb);
+  ok('员工：团建 +6 忠诚', tb.staff[0].loyalty === 56, String(tb.staff[0].loyalty));
+
+  var old = E.newGame();
+  old.staff[0].hiredYear = E.year(old) - 40;
+  E.retireAfterWork(old);
+  var stfNews = E.drainStaffNews(old);
+  ok('员工：到龄退休进员工墙', old.staff.length === 2 && old.staffRetired.length === 1 &&
+    stfNews.length === 1, 'staff=' + old.staff.length + ' wall=' + old.staffRetired.length);
+  ok('员工：退休新闻取完清空', E.drainStaffNews(old).length === 0);
+  var allOld = E.newGame();
+  allOld.staff.forEach(function (x) { x.hiredYear = E.year(allOld) - 40; });
+  E.retireAfterWork(allOld);
+  ok('员工：不会全员退休', allOld.staff.length === 1, String(allOld.staff.length));
+
+  ok('员工：退休年 = 入职年 + 24~32', (function () {
+    var x = { id: 'zhou', hiredYear: 1972 };
+    var ry = E.staffRetireYear(x);
+    return ry >= 1996 && ry <= 2004;
+  })());
+
+  var raw = JSON.parse(E.serialize(E.newGame()));
+  raw.staff[0].loyalty = 12;
+  raw.staff[0].mastery = 7;
+  delete raw.staff[1].loyalty;
+  delete raw.staffRetired;
+  var back = E.deserialize(JSON.stringify(raw));
+  ok('员工：存档保留忠诚与熟练', back.staff[0].loyalty === 12 && back.staff[0].mastery === 7);
+  ok('员工：老存档补默认忠诚', back.staff[1].loyalty === 60, String(back.staff[1].loyalty));
+  ok('员工：老存档补员工墙数组', Array.isArray(back.staffRetired));
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

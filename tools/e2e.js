@@ -251,6 +251,35 @@ function connect(wsUrl) {
   check('团队面板显示候选人', team.cands >= 1, 'cands=' + team.cands);
   check('团队面板显示日薪', team.salary.indexOf('日薪') > 0, team.salary);
 
+  /* 员工人生线：忠诚条 / 专精熟练行 / 摸鱼标签 / 提振按钮 */
+  var staffLife = await evalJs(`(() => {
+    const st = GD.getState();
+    const keep = st.staff[0].loyalty;
+    st.staff[0].loyalty = 5;
+    GD.UI.render();
+    document.querySelector('[data-act="team"]').click();
+    const out = {
+      life: (document.querySelector('#team .staff-life') || {}).textContent || '',
+      bars: document.querySelectorAll('#team .mood-bar.loyal').length,
+      lazyTag: [...document.querySelectorAll('#team .mood-tag')].some(x => x.textContent.indexOf('摸鱼') >= 0),
+      retain: document.querySelectorAll('#team [data-retain]').length,
+      openBtn: document.querySelectorAll('#team [data-staff-open]').length
+    };
+    st.staff[0].loyalty = keep;
+    document.querySelector('#team [data-staff-open]').click();
+    out.detail = document.querySelectorAll('#team .staff-detail').length;
+    document.querySelector('#team [data-staff-open]').click();
+    return out;
+  })()`);
+  check('团队面板显示专精/熟练/司龄', staffLife.life.indexOf('擅长') >= 0 &&
+    staffLife.life.indexOf('熟练') >= 0, staffLife.life);
+  check('团队面板有忠诚条', staffLife.bars === 3, 'bars=' + staffLife.bars);
+  check('低忠诚显示摸鱼中并出现提振按钮',
+    staffLife.lazyTag === true && staffLife.retain >= 1,
+    'lazy=' + staffLife.lazyTag + ' retain=' + staffLife.retain);
+  check('点员工名能展开档案', staffLife.openBtn >= 3 && staffLife.detail >= 1,
+    'open=' + staffLife.openBtn + ' detail=' + staffLife.detail);
+
   /* ---------- 1.55 办公室：车库 → 街边 ---------- */
   var room0 = await evalJs(`({
     name: (document.querySelector('#team .room-head b') || {}).textContent || '',
@@ -287,8 +316,8 @@ function connect(wsUrl) {
       buildBtn: (document.querySelector('#team [data-act="teambuild"]') || {}).textContent || ''
     };
   })()`);
-  check('每人显示士气与体力', moodUI.bars === moodUI.rows * 2, 'bars=' + moodUI.bars);
-  check('每人有状态标签', moodUI.tags.length === moodUI.rows, moodUI.tags.join(','));
+  check('每人显示士气/体力/忠诚三条', moodUI.bars === moodUI.rows * 3, 'bars=' + moodUI.bars);
+  check('每人有状态标签', moodUI.tags.length >= moodUI.rows, moodUI.tags.join(','));
   check('团队面板有团建按钮', moodUI.buildBtn.indexOf('团建') >= 0, moodUI.buildBtn);
 
   var built = await evalJs(`(() => {
@@ -2795,6 +2824,29 @@ await sleep(150);
   check('单一类型只留一个可选类型', monoUI.open === 1 && monoUI.chip === 'genre:shooter',
     'open=' + monoUI.open + ' chip=' + monoUI.chip);
   check('企划页显示当前剧本', monoUI.chipTxt.length > 0, monoUI.chipTxt);
+
+  /* 博物馆员工墙：注入一位退休员工后应显示 */
+  var wallUI = await evalJs(`(() => {
+    const st = GD.getState();
+    st.staffRetired = [{ id: 'zhou', name: '老周', role: 'script', level: 9,
+      from: 1972, to: 1998, years: 26, best: 33, bestTitle: '星海' }];
+    st.history = st.history || [];
+    if (!st.history.length) st.history = [{ name: '星海', genre: 'rpg', theme: 'fantasy',
+      total: 33, copies: 1, revenue: 1, day: 0 }];
+    GD.UI.render();
+    document.querySelector('[data-act="archive"]').click();
+    const tab = document.querySelector('#archive [data-atab="museum"]');
+    if (tab) tab.click();
+    const heads = [...document.querySelectorAll('#archive .mu-head')].map(x => x.textContent);
+    return {
+      hasWall: heads.some(h => h.indexOf('员工墙') >= 0),
+      rows: document.querySelectorAll('#archive .mu-sec:last-child .mu-series').length,
+      text: (document.querySelector('#archive .mu-wrap') || {}).textContent || ''
+    };
+  })()`);
+  check('博物馆有员工墙', wallUI.hasWall === true, JSON.stringify(wallUI.hasWall));
+  check('员工墙显示退休员工', wallUI.text.indexOf('老周') >= 0 && wallUI.text.indexOf('1998') >= 0,
+    wallUI.text.slice(0, 80));
 
   await evalJs('GD.reset()');
 

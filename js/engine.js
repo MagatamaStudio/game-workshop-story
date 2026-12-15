@@ -305,6 +305,8 @@
       research: E.bonusMul(s, 'quality'),
       rule: E.ruleMul(s, 'quality'),
       mood: E.moodMul(leader).quality,
+      specialty: (leader && E.staffFavoriteGenre(leader) === genreId) ? 1.04 : 1,
+      mastery: E.masteryMul(leader),
       scale: E.scale(scaleId).quality
     };
     var q = staff;
@@ -441,8 +443,59 @@
       id: r.id, name: r.name, seed: r.seed, role: r.role, salary: r.salary,
       quote: r.quote, level: 1, xp: 0,
       morale: BAL.moraleStart, stamina: BAL.staminaStart,
+      loyalty: 60, mastery: 0, hiredYear: BAL.startYear,
       stats: { code: r.stats.code, script: r.stats.script, art: r.stats.art, audio: r.stats.audio, speed: r.stats.speed }
     };
+  };
+
+  /* ---------------- 员工人生线 ----------------
+   * 一个员工除了数值，还有：擅长类型（哈希派生，不占存档）、熟练度、忠诚度、
+   * 入职年与退休年（哈希派生）。忠诚度低不会离职，只会「摸鱼」——掉品质与速度。 */
+
+  E.staffFavoriteGenre = function (st) {
+    if (!st || !st.id) return null;
+    return GD.GENRES[crewHash('fav:' + st.id) % GD.GENRES.length].id;
+  };
+
+  E.staffRetireYear = function (st) {
+    if (!st || !st.id) return BAL.startYear + 30;
+    var from = st.hiredYear != null ? st.hiredYear : BAL.startYear;
+    return from + 24 + (crewHash('retire:' + st.id) % 9);
+  };
+
+  E.masteryLevel = function (st) {
+    var th = [5, 12, 22, 35, 50];
+    var n = 0, pts = (st && st.mastery) || 0;
+    for (var i = 0; i < th.length; i++) if (pts >= th[i]) n++;
+    return n;
+  };
+  E.masteryMul = function (st) { return 1 + E.masteryLevel(st) * 0.01; };
+
+  E.loyaltyOf = function (st) {
+    var v = st && st.loyalty != null ? st.loyalty : 60;
+    return Math.max(0, Math.min(100, v));
+  };
+  E.loyaltyState = function (st) {
+    var v = E.loyaltyOf(st);
+    return v < 15 ? 'lazy' : v < 30 ? 'slack' : 'ok';
+  };
+  E.loyaltySlackMul = function (st) {
+    var s = E.loyaltyState(st);
+    return s === 'lazy' ? 0.90 : s === 'slack' ? 0.97 : 1;
+  };
+
+  E.staffBestWork = function (s, id) {
+    var best = null;
+    (s.history || []).forEach(function (h) {
+      if (h && h.leader === id && (!best || (h.total || 0) > (best.total || 0))) best = h;
+    });
+    return best;
+  };
+
+  E.drainStaffNews = function (s) {
+    var out = Array.isArray(s.staffNews) ? s.staffNews.slice() : [];
+    s.staffNews = [];
+    return out;
   };
 
   /* ---------------- 士气 / 体力 ----------------
@@ -465,10 +518,11 @@
     var speed = 1;
     if (stm < BAL.tiredStaminaAt) speed = BAL.tiredStaminaMul;
     else if (stm < BAL.lowStaminaAt) speed = BAL.lowStaminaMul;
+    var slack = E.loyaltySlackMul(st);
     return {
-      speed: speed,
-      quality: mo < BAL.lowMoraleAt ? BAL.lowMoraleMul : 1,
-      stamina: stm, morale: mo
+      speed: speed * slack,
+      quality: (mo < BAL.lowMoraleAt ? BAL.lowMoraleMul : 1) * slack,
+      stamina: stm, morale: mo, slack: slack
     };
   };
 
@@ -502,9 +556,19 @@
     if (score >= 34) dMorale += BAL.moraleGainHit;
     if (score < 24) dMorale -= BAL.moraleDrainFlop;
     if (crunching) dMorale -= BAL.moraleDrainCrunch;
+    var leaderId = (s.plan && s.plan.leader) || null;
     s.staff.forEach(function (st) {
       st.stamina = clampMood(E.staminaOf(st) - drain);
       st.morale = clampMood(E.moraleOf(st) + dMorale);
+      /* 忠诚度：完成 +2，高分 +3，低分 -4，赶工 -6，士气低 -3；低了只会摸鱼不会走 */
+      var loy = E.loyaltyOf(st) + 2;
+      if (score >= 34) loy += 3;
+      if (score < 24) loy -= 4;
+      if (crunching) loy -= 6;
+      if (E.moraleOf(st) < BAL.lowMoraleAt) loy -= 3;
+      st.loyalty = Math.max(0, Math.min(100, loy));
+      /* 熟练度：参与 +1，主创再 +1 */
+      st.mastery = (st.mastery || 0) + 1 + (st.id === leaderId ? 1 : 0);
     });
   };
 
@@ -529,6 +593,7 @@
     s.staff.forEach(function (st) {
       st.morale = clampMood(E.moraleOf(st) + BAL.teamBuildMorale);
       st.stamina = clampMood(E.staminaOf(st) + 10);
+      st.loyalty = Math.min(100, E.loyaltyOf(st) + 6);
     });
     return true;
   };
@@ -717,7 +782,36 @@
     s.trainedTotal = (s.trainedTotal || 0) + 1;
     if (!s.trainRound) s.trainRound = {};
     s.trainRound[id] = s.round;
+    st.loyalty = Math.min(100, E.loyaltyOf(st) + 3);
     return { ok: true, cost: cost, name: st.name, gained: gained };
+  };
+
+  /* 提振：低忠诚时花 1.5 个月工资，忠诚 +30、士气 +10，每人每部一次 */
+  E.retainCost = function (s, st) {
+    return Math.round(E.effSalary(s, st) * (BAL.retainPayDays || 45));
+  };
+  E.retainBlock = function (s, id) {
+    if (s.phase !== 'planning') return 'phase';
+    var st = E.staffById(s, id);
+    if (!st) return 'missing';
+    if (!s.retainRound) s.retainRound = {};
+    if (s.retainRound[id] === s.round) return 'done';
+    if (E.loyaltyOf(st) >= 30) return 'ok';
+    if (s.money < E.retainCost(s, st)) return 'poor';
+    return null;
+  };
+  E.retainStaff = function (s, id) {
+    var st = E.staffById(s, id);
+    if (!st) return { ok: false, reason: 'missing' };
+    var blocked = E.retainBlock(s, id);
+    if (blocked) return { ok: false, reason: blocked, cost: E.retainCost(s, st) };
+    var cost = E.retainCost(s, st);
+    s.money -= cost;
+    st.loyalty = Math.min(100, E.loyaltyOf(st) + 30);
+    st.morale = Math.min(100, E.moraleOf(st) + 10);
+    if (!s.retainRound) s.retainRound = {};
+    s.retainRound[id] = s.round;
+    return { ok: true, cost: cost, name: st.name };
   };
 
   /* ---------------- 新游戏 ---------------- */
@@ -786,6 +880,8 @@
       found: [],
       comboNews: [],
       rivalNews: [],
+      staffRetired: [],
+      staffNews: [],
       builtRound: 0,
       ng: 0,
       candidates: [],
@@ -1560,6 +1656,7 @@
     return {
       id: c.id, name: c.name, seed: c.seed, role: c.role, salary: c.salary,
       quote: c.quote, level: 1, xp: 0, fromRival: c.rival,
+      loyalty: 60, mastery: 0, hiredYear: BAL.startYear,
       stats: { code: c.stats.code, script: c.stats.script, art: c.stats.art, audio: c.stats.audio, speed: c.stats.speed }
     };
   };
@@ -1597,6 +1694,7 @@
     r.poached.push(idx);
     r.power = Math.max(0.6, Math.round((r.power - GD.POACH.powerDrop) * 100) / 100);
     var st = E.makeCrewStaff(info.member.id);
+    st.hiredYear = E.year(s);
     s.staff.push(st);
     return { ok: true, member: info.member, cost: info.cost, staff: st };
   };
@@ -2218,6 +2316,8 @@
       research: qf.factors.research,
       rule: qf.factors.rule,
       mood: qf.factors.mood,
+      specialty: qf.factors.specialty,
+      mastery: qf.factors.mastery,
       scale: p.scale ? p.scale.quality : 1,
       event: 1 + ((p.eventQualityPct || 0) + avgMode) / 100
     };
@@ -3074,7 +3174,8 @@
           seq: s.project.sequel ? s.project.sequel.seq : 1,
           sequelOf: s.project.sequel ? s.project.sequel.title : '',
           /* 规模记进历史：移植时算粉丝要用 */
-          scale: s.project.scale ? s.project.scale.id : 'mid'
+          scale: s.project.scale ? s.project.scale.id : 'mid',
+          leader: s.plan ? s.plan.leader : null
         };
         s.history.push(s.lastResult);
         /* 记录这部作品的四个单项分，年底评「最佳画面 / 音乐 / 剧情」要用 */
@@ -3113,6 +3214,7 @@
         if (s.yearWorks.length > 60) s.yearWorks.shift();
         /* 士气 / 体力：做完一部结算一次 */
         E.settleMood(s);
+        E.retireAfterWork(s);
         /* 合作收尾：对方学到东西（实力小涨），同一家要缓几部才能再合作 */
         if (s.project.coop) {
           var cr = E.coopRival(s, s.project.coop.id);
@@ -3470,6 +3572,8 @@
       var nowForm = E.rivalForm(r);
       if (nowForm !== prevForm && nowForm !== 'flat') {
         if (!Array.isArray(s.rivalNews)) s.rivalNews = [];
+    if (!Array.isArray(s.staffRetired)) s.staffRetired = [];
+    if (!Array.isArray(s.staffNews)) s.staffNews = [];
         s.rivalNews.push({ type: nowForm, id: r.id, name: r.name, power: r.power });
       }
       var title = def.titles[r.games.length % def.titles.length];
@@ -4028,6 +4132,38 @@
 
   /* ---------------- 离线 ---------------- */
 
+  /* 退休：司龄到点后离开，进员工墙。至少留一个人。 */
+  E.retireAfterWork = function (s) {
+    if (!s.staff || !s.staff.length) return;
+    var yr = E.year(s);
+    var gone = [];
+    s.staff.forEach(function (st) {
+      if ((s.staff.length - gone.length) <= 1) return;
+      if (yr >= E.staffRetireYear(st)) gone.push(st);
+    });
+    if (!gone.length) return;
+    if (!Array.isArray(s.staffRetired)) s.staffRetired = [];
+    if (!Array.isArray(s.staffNews)) s.staffNews = [];
+    gone.forEach(function (st) {
+      var from = st.hiredYear != null ? st.hiredYear : BAL.startYear;
+      var bestScore = 0, bestTitle = '';
+      (s.history || []).forEach(function (h) {
+        if (h && h.leader === st.id && (h.total || 0) > bestScore) {
+          bestScore = h.total || 0; bestTitle = h.name || '';
+        }
+      });
+      s.staffRetired.push({
+        id: st.id, name: st.name, role: st.role, level: st.level,
+        from: from, to: yr, years: yr - from, best: bestScore, bestTitle: bestTitle
+      });
+      s.staffNews.push({ type: 'retire', name: st.name, years: yr - from });
+      var idx = s.staff.indexOf(st);
+      if (idx >= 0) s.staff.splice(idx, 1);
+      if (s.plan && s.plan.leader === st.id) s.plan.leader = s.staff.length ? s.staff[0].id : null;
+    });
+    E.rollCandidates(s);
+  };
+
   /* 设计复盘：把品质 / 销量因子整理成「维度 + 倍率 + 影响」。
    * 评分用顺序拆解（reviewBase 非线性），销量用乘积拆解。只读，不改任何数值。 */
   E.postmortem = function (report, actualTotal) {
@@ -4040,7 +4176,7 @@
     var baseScore = S(cur);
     var addPts = 4 * (q.addReview || 0);
     if (Math.abs(addPts) >= 0.05) scoreRows.push({ key: 'addReview', mul: null, val: addPts });
-    var order = ['affinity', 'team', 'trait', 'research', 'rule', 'mood', 'scale', 'event', 'coop', 'bug'];
+    var order = ['affinity', 'team', 'trait', 'research', 'rule', 'mood', 'specialty', 'mastery', 'scale', 'event', 'coop', 'bug'];
     for (var i = 0; i < order.length; i++) {
       var k = order[i];
       var m = q.factors[k];
@@ -4203,6 +4339,9 @@
         /* 老存档没有士气/体力：按默认值补，不奖励也不惩罚 */
         m.morale = clampMood(clampNum(x.morale, 0, 100, BAL.moraleStart));
         m.stamina = clampMood(clampNum(x.stamina, 0, 100, BAL.staminaStart));
+        m.loyalty = clampMood(clampNum(x.loyalty, 0, 100, 60));
+        m.mastery = Math.max(0, Math.round(clampNum(x.mastery, 0, 100000, 0)));
+        m.hiredYear = Math.round(clampNum(x.hiredYear, 1900, 2200, BAL.startYear));
         staff.push(m);
       });
     }
@@ -4286,6 +4425,8 @@
     }
     if (!Array.isArray(s.yearRivalReleases)) s.yearRivalReleases = [];
     if (!Array.isArray(s.rivalNews)) s.rivalNews = [];
+    if (!Array.isArray(s.staffRetired)) s.staffRetired = [];
+    if (!Array.isArray(s.staffNews)) s.staffNews = [];
     if (!s.scenario) s.scenario = 'standard';   /* 老存档按标准剧本处理 */
     if (s.scenario !== 'mono') s.scenarioGenre = null;
     if (typeof s.taxAdd !== 'number') s.taxAdd = 0;
