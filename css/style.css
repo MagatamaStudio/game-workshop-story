@@ -2199,3 +2199,16 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 700px) {
   .sales-cols { grid-template-columns: 1fr; gap: 10px; }
 }
+
+/* ---------- 行业：年度排行与对手形态 ---------- */
+.rv-board { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel); }
+.rv-head { font-size: 12px; font-weight: 700; color: var(--dim); margin-bottom: 4px; }
+.rv-row { display: grid; grid-template-columns: 18px 1fr 1fr auto; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px dashed var(--line2); font-size: 12px; }
+.rv-rank { font-family: var(--mono); color: var(--dim2); }
+.rv-title { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-score { font-family: var(--mono); font-weight: 700; }
+.rv-row.mine .rv-name, .rv-row.mine .rv-score { color: var(--ok); }
+.rival-form { margin-left: 6px; padding: 1px 5px; border-radius: 6px; font-size: 10px; }
+.rival-form.up { color: var(--ok); border: 1px solid var(--ok); }
+.rival-form.down { color: var(--bad); border: 1px solid var(--bad); }
+.rival-form.flat { color: var(--dim2); border: 1px solid var(--line2); }

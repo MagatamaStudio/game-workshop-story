@@ -940,6 +940,13 @@ UI.render = function () {
     }
     if (news.length && el.archive && !el.archive.hidden) renderArchive();
 
+    /* 对手动向：崛起 / 下滑 */
+    var rvNews = E.drainRivalNews(s);
+    for (var rvi = 0; rvi < rvNews.length; rvi++) {
+      var rvn = rvNews[rvi];
+      UI.toast(GD.I18N.T(rvn.type === 'up' ? 'ui.rv.newsUp' : 'ui.rv.newsDown', { name: rvn.name }));
+    }
+
     /* 市场流行：换年时提示一次 */
     var tYear = E.trendFor(E.year(s)).year;
     if (ui.trendYear !== tYear) {
@@ -2455,6 +2462,24 @@ UI.render = function () {
     return html;
   }
 
+  /* 行业排行：今年对手新作 + 自己的作品，按评分排前六 */
+  function industryBoardHtml() {
+    var yr = E.year(s);
+    var rows = E.industryBoard(s, yr);
+    if (!rows.length) return '';
+    var html = '<div class="rv-board"><div class="rv-head">' + GD.I18N.T('ui.rv.board') + ' · ' + yr + '</div>';
+    rows.forEach(function (row, i) {
+      var nm = row.brand || (row.mine ? GD.I18N.T('ui.rv.you') : row.name);
+      html += '<div class="rv-row' + (row.mine ? ' mine' : '') + '">' +
+        '<span class="rv-rank">' + (i + 1) + '</span>' +
+        '<span class="rv-name">' + esc(nm) + '</span>' +
+        '<span class="rv-title">' + esc(row.title) + '</span>' +
+        '<span class="rv-score">' + row.score + '</span></div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
   function renderIndustry() {
     var html = '<div class="panel-card">' +
       GD.I18N.T('ui.0350') +
@@ -2472,6 +2497,7 @@ UI.render = function () {
 
     html += dominanceBlockHtml();
     html += customEraBody();
+    html += industryBoardHtml();
 
     s.rivals.forEach(function (r) {
       var active = E.year(s) >= r.debut;
@@ -2502,6 +2528,7 @@ UI.render = function () {
       }
 
       var last = r.games[r.games.length - 1];
+      var form = active ? E.rivalForm(r) : 'flat';
       var wins = 0;
       for (var i = 0; i < s.yearResults.length; i++) {
         if (s.yearResults[i].winner === r.name) wins++;
@@ -2510,6 +2537,7 @@ UI.render = function () {
         '<div class="rival-main">' +
         '<div class="rival-name">' + esc(r.name) +
         '<span class="role">' + esc(E.genre(r.genre).name) + '</span>' +
+        (active ? '<span class="rival-form ' + form + '">' + GD.I18N.T('ui.rv.' + form) + '</span>' : '') +
         (E.isLostBrand(s, r.id) ? GD.I18N.T('ui.0364') : '') +
         '</div>' +
         GD.I18N.T('ui.0365') + r.debut + GD.I18N.T('ui.0366') + wins + GD.I18N.T('ui.0367') +

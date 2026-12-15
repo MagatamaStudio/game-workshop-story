@@ -407,6 +407,40 @@ function connect(wsUrl) {
   })`);
   check('行业面板显示竞争对手', ind.open === true && ind.rivals >= 5, 'rivals=' + ind.rivals);
 
+  /* 年度行业排行 + 对手形态标签（临时造一年的双方作品，检查后还原） */
+  var boardUI = await evalJs(`(function () {
+    var s = GD.getState();
+    var keep = { day: s.day, works: s.yearWorks, rels: s.yearRivalReleases };
+    s.day = (1990 - GD.BAL.startYear) * GD.BAL.daysPerYear;
+    var yr = GD.Engine.year(s);
+    s.yearWorks = [{ year: yr, title: '测试作', genre: 'rpg', theme: 'fantasy', total: 31,
+      cats: { code: 1, script: 1, art: 1, audio: 1 }, brandName: '', fromBrand: false, hi: 0 }];
+    s.yearRivalReleases = [{ year: yr, title: '对手作', score: 35, name: '老街机', rival: 'old',
+      genre: 'action', theme: 'modern' }];
+    GD.UI.render();
+    /* UI.render 不会随手重绘已打开的行业面板，这里显式重绘 */
+    GD.UI.renderIndustry ? GD.UI.renderIndustry() : document.querySelector('[data-act="industry"]').click();
+    var rows = [].slice.call(document.querySelectorAll('#industry .rv-row'));
+    var forms = [].slice.call(document.querySelectorAll('#industry .rival-form'));
+    var out = {
+      rows: rows.length,
+      order: rows.map(function (r) { return (r.querySelector('.rv-score') || {}).textContent || ''; }).join(','),
+      mine: rows.some(function (r) { return r.classList.contains('mine'); }),
+      firstTitle: (rows[0] && rows[0].querySelector('.rv-title') ? rows[0].querySelector('.rv-title').textContent : ''),
+      forms: forms.length,
+      formTexts: forms.map(function (f) { return f.textContent; }).join('|')
+    };
+    s.day = keep.day; s.yearWorks = keep.works; s.yearRivalReleases = keep.rels;
+    GD.UI.render();
+    return out;
+  })()`);
+  check('行业面板有年度排行',
+    boardUI.rows === 2 && boardUI.order === '35,31' && boardUI.mine === true &&
+    boardUI.firstTitle === '对手作',
+    JSON.stringify(boardUI));
+  check('对手有崛起/下滑/稳固标签', boardUI.forms >= 1 && boardUI.formTexts.length > 0,
+    'forms=' + boardUI.forms + ' ' + boardUI.formTexts);
+
   /* 挖人：把日历推到 1990，对手的员工作表应该出现 */
   var poachUI = await evalJs(`(function () {
     var s = GD.getState();

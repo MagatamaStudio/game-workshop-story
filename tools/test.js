@@ -2625,6 +2625,8 @@ function playOne(s, plan, choice) {
 
   /* 做完一部：对方实力上涨 + 进冷却 */
   var power0 = E.coopRival(s, r.id).power;
+  /* 隔离动态对手的年度强度漂移：这条只测「合作让对手变强」 */
+  s.rivals.forEach(function (rr) { rr.lastYear = 99999; });
   var guard = 0;
   while (s.phase !== 'done' && guard++ < 40000) {
     E.tick(s, 1 / 30);
@@ -4300,6 +4302,41 @@ function playOne(s, plan, choice) {
   ok('博物馆：系列按最大编号计数',
     mds.series.length === 1 && mds.series[0].count === 3 && mds.series[0].title === '星海',
     JSON.stringify(mds.series));
+})();
+
+/* ---------------- 动态对手 ---------------- */
+(function () {
+  ok('对手形态：高于底子算崛起', E.rivalForm({ id: 'old', power: 1.25 }) === 'up');
+  ok('对手形态：低于底子算下滑', E.rivalForm({ id: 'old', power: 0.90 }) === 'down');
+  ok('对手形态：接近底子是稳固', E.rivalForm({ id: 'old', power: 1.10 }) === 'flat');
+
+  var b = E.newGame();
+  b.day = 10 * 360;
+  var yr = E.year(b);
+  b.yearWorks = [{ year: yr, title: '我的作品', total: 31, fromBrand: false, brandName: '' }];
+  b.yearRivalReleases = [{ year: yr, title: '对手作品', score: 35, name: '老街机' }];
+  var board = E.industryBoard(b, yr);
+  ok('行业排行：按分数降序', board.length === 2 && board[0].score === 35 && board[1].score === 31,
+    board.map(function (x) { return x.score; }).join(','));
+  ok('行业排行：标出玩家作品', board[1].mine === true && board[0].mine === false);
+
+  /* 连续 40 年推演：强度不越界、会变化、动向进队列 */
+  var s = E.newGame();
+  s.day = 30 * 360;
+  var orig = Math.random;
+  Math.random = function () { return 0.99; };
+  var before = {};
+  s.rivals.forEach(function (r) { before[r.id] = r.power; });
+  for (var i = 0; i < 40; i++) { s.day += 360; E.tickRivals(s); }
+  Math.random = orig;
+  var inRange = s.rivals.every(function (r) {
+    return r.power >= 0.72 - 1e-9 && r.power <= 1.48 + 1e-9;
+  });
+  ok('对手强度有界', inRange, s.rivals.map(function (r) { return r.id + ':' + r.power; }).join(' '));
+  ok('对手强度会随成绩变化',
+    s.rivals.some(function (r) { return Math.abs(r.power - before[r.id]) > 0.01; }));
+  ok('对手动向会进队列', E.drainRivalNews(s).length >= 1);
+  ok('对手动向队列取完清空', E.drainRivalNews(s).length === 0);
 })();
 
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');

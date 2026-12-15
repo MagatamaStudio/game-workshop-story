@@ -1253,6 +1253,12 @@ GD.DECLARATIONS_RETRY = [
     rivalPower: 2.1,
     rivalJitter: 2.5,
     rivalCap: 46,
+    /* 动态对手：每年按「超出预期的程度」涨落，并往自身底子回落，避免一路飞升/沉底 */
+    rivalFormDiv: 30,
+    rivalRevert: 0.12,
+    rivalPowerMin: 0.72,
+    rivalPowerMax: 1.48,
+    rivalTrendEps: 0.06,
 
     /* 怀旧潮：每 12 年一次，持续 2 年，某一个类型销量 ×1.30 */
     nostalgiaEvery: 12,

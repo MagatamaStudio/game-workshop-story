@@ -785,6 +785,7 @@
       combos: E.initialCombos(),
       found: [],
       comboNews: [],
+      rivalNews: [],
       builtRound: 0,
       ng: 0,
       candidates: []
@@ -3344,6 +3345,39 @@
     return GD.RIVALS[0];
   };
 
+  /* 对手形态：相对自身底子（GD.RIVALS power）的强弱状态 */
+  E.rivalForm = function (r) {
+    if (!r) return 'flat';
+    var eps = BAL.rivalTrendEps != null ? BAL.rivalTrendEps : 0.06;
+    var d = (r.power || 1) - (E.rivalDef(r.id).power || 1);
+    if (d > eps) return 'up';
+    if (d < -eps) return 'down';
+    return 'flat';
+  };
+
+  E.drainRivalNews = function (s) {
+    var out = Array.isArray(s.rivalNews) ? s.rivalNews.slice() : [];
+    s.rivalNews = [];
+    return out;
+  };
+
+  /* 年度行业排行：今年的对手新作 + 自己的作品，按评分排前六 */
+  E.industryBoard = function (s, year) {
+    var yr = year || E.year(s);
+    var rows = [];
+    (s.yearRivalReleases || []).forEach(function (g) {
+      if (g.year !== yr) return;
+      rows.push({ name: g.name || E.rivalDef(g.rival).name, title: g.title, score: g.score, mine: false });
+    });
+    (s.yearWorks || []).forEach(function (w) {
+      if (w.year !== yr) return;
+      rows.push({ name: w.brandName || '', title: w.title, score: w.total, mine: true,
+        brand: w.fromBrand ? w.brandName : null });
+    });
+    rows.sort(function (a, b) { return b.score - a.score; });
+    return rows.slice(0, 6);
+  };
+
   E.tickRivals = function (s) {
     var yr = E.year(s);
     for (var i = 0; i < s.rivals.length; i++) {
@@ -3367,6 +3401,20 @@
       score = Math.max(14, Math.min(cfgR.cap, score));
 
       var def = E.rivalDef(r.id);
+      /* 动态对手：这年相对「预期」跑得好就变强、差就变弱；带均值回归，不会一路飞升/沉底。
+       * expected 用更新前的 power，所以量的是「这年跑了多少」，不是绝对强弱。 */
+      var prevForm = E.rivalForm(r);
+      var basePower = (def.power != null) ? def.power : 1;
+      var expected = cfgR.base + (yr - BAL.startYear) * cfgR.slope + r.power * cfgR.power;
+      r.power = Math.max(BAL.rivalPowerMin != null ? BAL.rivalPowerMin : 0.72,
+        Math.min(BAL.rivalPowerMax != null ? BAL.rivalPowerMax : 1.48,
+          Math.round((r.power + (score - expected) / (BAL.rivalFormDiv || 30) +
+            (basePower - r.power) * (BAL.rivalRevert || 0.12)) * 100) / 100));
+      var nowForm = E.rivalForm(r);
+      if (nowForm !== prevForm && nowForm !== 'flat') {
+        if (!Array.isArray(s.rivalNews)) s.rivalNews = [];
+        s.rivalNews.push({ type: nowForm, id: r.id, name: r.name, power: r.power });
+      }
       var title = def.titles[r.games.length % def.titles.length];
       var game = {
         year: yr, week: 1 + Math.floor(Math.random() * 52), title: title, score: score,
@@ -4180,6 +4228,7 @@
       });
     }
     if (!Array.isArray(s.yearRivalReleases)) s.yearRivalReleases = [];
+    if (!Array.isArray(s.rivalNews)) s.rivalNews = [];
     if (!Array.isArray(s.yearResults)) s.yearResults = [];
     if (s.phase === 'done' && !s.lastResult) s.phase = 'planning';
 
