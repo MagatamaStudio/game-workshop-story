@@ -788,7 +788,10 @@
       rivalNews: [],
       builtRound: 0,
       ng: 0,
-      candidates: []
+      candidates: [],
+      scenario: null,
+      scenarioGenre: null,
+      taxAdd: 0
     };
     E.rollCandidates(s);
     return s;
@@ -802,6 +805,55 @@
     if (s.phase !== 'planning') return false;
     if (s.round !== 1) return false;
     return !(s.history && s.history.length);
+  };
+
+  /* ---------------- 开局剧本 ----------------
+   * 排在创业宣言之前：先定这一局的难度/限制，再选一次性的宣言。 */
+  E.scenarioDef = function (id) {
+    var list = GD.SCENARIOS || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return list[0] || null;
+  };
+
+  E.scenarioGenreOf = function (s) {
+    return (s && s.scenario === 'mono' && s.scenarioGenre) ? s.scenarioGenre : null;
+  };
+
+  E.needScenario = function (s) {
+    if (!s || s.scenario) return false;
+    if (s.phase !== 'planning') return false;
+    if ((s.ng || 0) > 0) return false;
+    if (s.round !== 1) return false;
+    return !(s.history && s.history.length);
+  };
+
+  E.chooseScenario = function (s, id, genreId) {
+    if (!E.needScenario(s)) return false;
+    var pick = null;
+    for (var i = 0; i < (GD.SCENARIOS || []).length; i++) {
+      if (GD.SCENARIOS[i].id === id) pick = GD.SCENARIOS[i];
+    }
+    if (!pick) return false;
+    var genre = null;
+    if (pick.id === 'mono') {
+      if (genreId) {
+        var ok = false;
+        for (var gi = 0; gi < GD.GENRES.length; gi++) if (GD.GENRES[gi].id === genreId) ok = true;
+        if (!ok) return false;
+        genre = genreId;
+      } else {
+        genre = GD.GENRES[Math.floor(Math.random() * GD.GENRES.length)].id;
+      }
+    }
+    s.scenario = pick.id;
+    s.scenarioGenre = genre;
+    var mods = pick.mods || {};
+    if (mods.moneyMul != null) s.money = Math.round(s.money * mods.moneyMul);
+    if (mods.moneySet != null) s.money = mods.moneySet;
+    if (mods.taxAdd != null) s.taxAdd = mods.taxAdd;
+    if (genre && s.plan) s.plan.genre = genre;
+    E.ensurePlanContent(s);
+    return true;
   };
 
   E.chooseDeclaration = function (s, id) {
@@ -1079,6 +1131,9 @@
   };
 
   E.availableGenres = function (s) {
+    /* 单一类型剧本：整局只开那一个类型 */
+    var mono = E.scenarioGenreOf(s);
+    if (mono) return GD.GENRES.filter(function (g) { return g.id === mono; });
     var lv = E.unlockLevel(s);
     if (lv >= 1) return GD.GENRES.slice();
     var ids = (GD.UNLOCK && GD.UNLOCK.startGenres) || [];
@@ -1113,6 +1168,8 @@
     var steps = (GD.UNLOCK && GD.UNLOCK.steps) || [];
     for (var i = 0; i < steps.length; i++) {
       if (done < steps[i].at) {
+        /* 单一类型剧本整局只开一个类型，别再提示「解锁类型」 */
+        if (steps[i].key === 'genres' && E.scenarioGenreOf(s)) continue;
         return {
           at: steps[i].at, left: steps[i].at - done,
           key: steps[i].key || null, label: steps[i].label
@@ -2624,7 +2681,7 @@
    * 和「固定持有成本」不同 —— 它跟收入同涨同落，不会在空窗期把玩家压死。
    * 实测数据见 §13。 */
   E.incomeTax = function (s, amount) {
-    var r = BAL.incomeTaxRate || 0;
+    var r = (BAL.incomeTaxRate || 0) + (s.taxAdd || 0);
     if (r <= 0 || !(amount > 0)) return 0;
     var t = amount * r;
     s.money -= t;
@@ -4229,6 +4286,9 @@
     }
     if (!Array.isArray(s.yearRivalReleases)) s.yearRivalReleases = [];
     if (!Array.isArray(s.rivalNews)) s.rivalNews = [];
+    if (!s.scenario) s.scenario = 'standard';   /* 老存档按标准剧本处理 */
+    if (s.scenario !== 'mono') s.scenarioGenre = null;
+    if (typeof s.taxAdd !== 'number') s.taxAdd = 0;
     if (!Array.isArray(s.yearResults)) s.yearResults = [];
     if (s.phase === 'done' && !s.lastResult) s.phase = 'planning';
 

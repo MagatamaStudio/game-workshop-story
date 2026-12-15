@@ -140,7 +140,7 @@
     if (ui.bound) return;      /* 只绑一次：界面初始化失败后重挂载不会重复响应 */
     ui.bound = true;
     document.addEventListener('click', function (ev) {
-      var t = ev.target.closest('[data-bug],[data-lang],[data-slot-rename],[data-slot-save],[data-slot-load],[data-slot-del],[data-act],[data-plan],[data-choice],[data-mode],[data-micro],[data-hire],[data-fire],[data-room],[data-port],[data-portto],[data-custom],[data-dec],[data-research],[data-rtab],[data-gear],[data-poach],[data-acquire],[data-mpick],[data-rebuild],[data-buyback],[data-train],[data-atab],[data-mkt],[data-region],[data-sell-gear]');
+      var t = ev.target.closest('[data-bug],[data-lang],[data-slot-rename],[data-slot-save],[data-slot-load],[data-slot-del],[data-act],[data-plan],[data-choice],[data-mode],[data-micro],[data-hire],[data-fire],[data-room],[data-port],[data-portto],[data-custom],[data-dec],[data-scn],[data-scng],[data-scn-back],[data-research],[data-rtab],[data-gear],[data-poach],[data-acquire],[data-mpick],[data-rebuild],[data-buyback],[data-train],[data-atab],[data-mkt],[data-region],[data-sell-gear]');
       if (!t) return;
 
       /* 捉虫：点掉一只 bug，立刻换成品质 */
@@ -181,6 +181,41 @@
       var hireId = t.getAttribute('data-hire');
       var fireId = t.getAttribute('data-fire');
       var decId = t.getAttribute('data-dec');
+      var scnId = t.getAttribute('data-scn');
+      if (scnId) {
+        GD.SFX.click();
+        if (scnId === 'mono') {
+          /* 单一类型先选类型 */
+          ui.scnMonoPick = true;
+          ui.phase = null;
+          UI.render();
+        } else if (E.chooseScenario(s, scnId)) {
+          ui.scnMonoPick = false;
+          if (hooks.onSave) hooks.onSave();
+          ui.phase = null;
+          UI.render();
+        } else { GD.SFX.bad(); }
+        return;
+      }
+      var scnG = t.getAttribute('data-scng');
+      if (scnG) {
+        if (E.chooseScenario(s, 'mono', scnG)) {
+          GD.SFX.unlock();
+          ui.scnMonoPick = false;
+          if (hooks.onSave) hooks.onSave();
+          ui.phase = null;
+          UI.render();
+        } else { GD.SFX.bad(); }
+        return;
+      }
+      var scnBack = t.getAttribute('data-scn-back');
+      if (scnBack) {
+        ui.scnMonoPick = false;
+        GD.SFX.click();
+        ui.phase = null;
+        UI.render();
+        return;
+      }
       var researchId = t.getAttribute('data-research');
       var rtab = t.getAttribute('data-rtab');
       var sellGearId = t.getAttribute('data-sell-gear');
@@ -1244,7 +1279,41 @@ UI.render = function () {
     setHint(GD.I18N.T('ui.0123'));
   }
 
+  /* 开局剧本：比创业宣言更早出现一次 */
+  function buildScenario() {
+    if (ui.scnMonoPick) {
+      var mh = '<div class="declare">' +
+        GD.I18N.T('ui.scn.pickGenre') +
+        GD.I18N.T('ui.scn.pickGenreSub') +
+        '<div class="scn-genres">';
+      GD.GENRES.forEach(function (g) {
+        mh += '<button class="dec scn-gen" data-scng="' + g.id + '">' +
+          '<b>' + g.icon + ' ' + esc(g.name) + '</b></button>';
+      });
+      mh += '</div><div class="scn-back-wrap"><button class="ghost tiny" data-scn-back="1">' +
+        GD.I18N.T('ui.scn.back') + '</button></div></div>';
+      el.stage.innerHTML = mh;
+      setHint(GD.I18N.T('ui.scn.pickGenreSub'));
+      return;
+    }
+    var html = '<div class="declare">' +
+      GD.I18N.T('ui.scn.title') +
+      GD.I18N.T('ui.scn.sub') +
+      '<div class="declare-list">';
+    (GD.SCENARIOS || []).forEach(function (d) {
+      html += '<button class="dec" data-scn="' + d.id + '">' +
+        '<b>' + esc(d.name) + '</b>' +
+        '<span class="dec-desc">' + esc(d.desc) + '</span>' +
+        '<span class="dec-tip">' + esc(d.tip) + '</span>' +
+        '</button>';
+    });
+    html += '</div></div>';
+    el.stage.innerHTML = html;
+    setHint(GD.I18N.T('ui.scn.hint'));
+  }
+
   function buildPlanning() {
+    if (E.needScenario(s)) { buildScenario(); return; }
     if (E.needDeclaration(s)) { buildDeclaration(); return; }
     var p = E.preview(s, s.plan);
     var g = E.genre(s.plan.genre), t = E.theme(s.plan.theme);
@@ -1276,6 +1345,13 @@ UI.render = function () {
     if ((s.ng || 0) > 0) {
       html += GD.I18N.T('ui.0129') + s.ng + GD.I18N.T('ui.0130') + GD.BAL.ngTimeSpeed +
         GD.I18N.T('ui.0131') + (2 + GD.BAL.ngComboBonus) + GD.I18N.T('ui.0132') + E.comboCount(s) + ' / 100</div>';
+    }
+    /* 当前剧本 */
+    if (s.scenario && s.scenario !== 'standard') {
+      var scnDef = E.scenarioDef(s.scenario);
+      html += '<div class="scn-chip">' + GD.I18N.T('ui.scn.active') +
+        esc(scnDef ? scnDef.name : s.scenario) +
+        (s.scenarioGenre ? ' · ' + esc(E.genre(s.scenarioGenre).name) : '') + '</div>';
     }
 
   /* 开局内容解锁进度：再做 N 部作品即可解锁：类型 / 题材 / 规模 */

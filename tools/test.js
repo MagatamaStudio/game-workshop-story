@@ -4339,5 +4339,51 @@ function playOne(s, plan, choice) {
   ok('对手动向队列取完清空', E.drainRivalNews(s).length === 0);
 })();
 
+/* ---------------- 开局剧本 ---------------- */
+(function () {
+  var s = E.newGame();
+  ok('剧本：新开局需要选剧本', E.needScenario(s) === true);
+  ok('剧本：未知 id 被拒绝', E.chooseScenario(s, 'nope') === false);
+  ok('剧本：标准不改任何数值',
+    E.chooseScenario(s, 'standard') === true && s.money === BAL.startMoney && (s.taxAdd || 0) === 0);
+  ok('剧本：选过后不再需要', E.needScenario(s) === false);
+  ok('剧本：同一局不能重复选', E.chooseScenario(s, 'hard') === false);
+
+  var h = E.newGame();
+  E.chooseScenario(h, 'hard');
+  ok('剧本：困难扣起始资金并加抽成',
+    h.money === Math.round(BAL.startMoney * 0.6) && Math.abs(h.taxAdd - 0.05) < 1e-9,
+    h.money + ' / ' + h.taxAdd);
+  var m0 = h.money;
+  E.incomeTax(h, 100000);
+  ok('剧本：困难的实际税率是基础 + 5%', Math.abs((m0 - h.money) - 15000) < 1e-6, m0 - h.money);
+
+  var w = E.newGame();
+  ok('剧本：白手起家固定给 15 万', E.chooseScenario(w, 'white') === true && w.money === 150000, String(w.money));
+
+  var m = E.newGame();
+  ok('剧本：单一类型必须给合法类型', E.chooseScenario(m, 'mono', 'nope') === false);
+  ok('剧本：单一类型能选', E.chooseScenario(m, 'mono', 'shooter') === true);
+  ok('剧本：单一类型只开一个类型',
+    E.availableGenres(m).length === 1 && E.availableGenres(m)[0].id === 'shooter');
+  ok('剧本：单一类型能立项', E.startProject(m, m.plan) === true && m.plan.genre === 'shooter');
+  ok('剧本：单一类型跳过「解锁类型」提示', (function () {
+    var nu = E.nextUnlock(m);
+    return !nu || nu.key !== 'genres';
+  })());
+  var back = E.deserialize(E.serialize(m));
+  ok('剧本：存档往返保留剧本与类型', back.scenario === 'mono' && back.scenarioGenre === 'shooter');
+
+  /* 老存档没有剧本字段：按标准处理，且不追问 */
+  var raw = JSON.parse(E.serialize(E.newGame()));
+  delete raw.scenario; delete raw.scenarioGenre; delete raw.taxAdd;
+  var old = E.deserialize(JSON.stringify(raw));
+  ok('剧本：老存档默认标准且不追问', old.scenario === 'standard' && E.needScenario(old) === false);
+
+  var mr = E.newGame();
+  ok('剧本：单一类型不给类型时随机一个合法类型',
+    E.chooseScenario(mr, 'mono') === true && !!E.scenarioGenreOf(mr));
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

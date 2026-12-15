@@ -105,7 +105,20 @@ function connect(wsUrl) {
   await waitFor(async function () { return await evalJs('document.readyState === "complete" && !!window.GD && !!window.GD.UI'); }, 15000, 'load');
   await sleep(500);
 
-  /* ---------- 0. 创业宣言（新开局才有） ---------- */
+  /* ---------- 0. 开局剧本（新开局才有，排在宣言之前） ---------- */
+  var scn = await evalJs(`(() => ({
+    cards: document.querySelectorAll('[data-scn]').length,
+    decCards: document.querySelectorAll('[data-dec]').length,
+    money: GD.getState().money
+  }))()`);
+  check('开局先出现 4 个剧本', scn.cards === 4 && scn.decCards === 0,
+    'cards=' + scn.cards + ' dec=' + scn.decCards);
+  await evalJs(`document.querySelector('[data-scn="standard"]').click()`);
+  await sleep(300);
+  var scnAfter = await evalJs(`({ scenario: GD.getState().scenario })`);
+  check('选了标准剧本并进入宣言', scnAfter.scenario === 'standard', scnAfter.scenario);
+
+  /* ---------- 0.1 创业宣言（新开局才有） ---------- */
   var dec = await evalJs(`(() => ({
     cards: document.querySelectorAll('[data-dec]').length,
     planChips: document.querySelectorAll('[data-plan]').length,
@@ -2738,6 +2751,52 @@ await sleep(150);
     JSON.stringify(afterReset));
   check('重开后现金回到初始值', afterReset.money === afterReset.startMoney,
     afterReset.money + ' vs ' + afterReset.startMoney);
+
+  /* ---------- 11. 开局剧本流程 ---------- */
+  var hardUI = await evalJs(`(() => {
+    GD.reset();
+    const start = GD.getState().money;
+    const btn = document.querySelector('[data-scn="hard"]');
+    const had = !!btn;
+    if (btn) btn.click();
+    const st = GD.getState();
+    return {
+      had: had,
+      scenario: st.scenario,
+      money: st.money,
+      expect: Math.round(start * 0.6),
+      decCards: document.querySelectorAll('[data-dec]').length
+    };
+  })()`);
+  check('困难剧本按 60% 给起始资金', hardUI.had === true && hardUI.scenario === 'hard' &&
+    hardUI.money === hardUI.expect, JSON.stringify(hardUI));
+  check('选完剧本进入创业宣言', hardUI.decCards === 4, 'dec=' + hardUI.decCards);
+
+  var monoUI = await evalJs(`(() => {
+    GD.reset();
+    document.querySelector('[data-scn="mono"]').click();
+    const pick = document.querySelectorAll('[data-scng]').length;
+    document.querySelector('[data-scng="shooter"]').click();
+    const decBtn = document.querySelector('[data-dec="garage"]');
+    if (decBtn) decBtn.click();
+    const st = GD.getState();
+    const gen = [...document.querySelectorAll('[data-plan^="genre:"]')];
+    return {
+      pick: pick,
+      scenario: st.scenario,
+      genre: st.scenarioGenre,
+      open: gen.filter(c => !c.disabled).length,
+      chip: gen.filter(c => c.classList.contains('on')).map(c => c.getAttribute('data-plan')).join(''),
+      chipTxt: (document.querySelector('.scn-chip') || {}).textContent || ''
+    };
+  })()`);
+  check('单一类型先让选类型', monoUI.pick === 10 && monoUI.scenario === 'mono' && monoUI.genre === 'shooter',
+    JSON.stringify(monoUI));
+  check('单一类型只留一个可选类型', monoUI.open === 1 && monoUI.chip === 'genre:shooter',
+    'open=' + monoUI.open + ' chip=' + monoUI.chip);
+  check('企划页显示当前剧本', monoUI.chipTxt.length > 0, monoUI.chipTxt);
+
+  await evalJs('GD.reset()');
 
   cdp.close();
   child.kill();
