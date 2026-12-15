@@ -4244,5 +4244,30 @@ function playOne(s, plan, choice) {
   }
 })();
 
+/* ---------------- 设计复盘（postmortem） ---------------- */
+(function () {
+  var s = E.newGame();
+  var res = playOne(s, { genre: 'rpg', theme: 'fantasy', leader: s.staff[0].id });
+  ok('复盘：结算结果带 report', !!(res && res.report && res.report.quality && res.report.sales));
+  ok('复盘：品质因子齐全', !!(res.report.quality.factors &&
+    res.report.quality.factors.affinity != null && res.report.quality.factors.bug != null));
+  var pm = E.postmortem(res.report, res.total);
+  ok('复盘：postmortem 有评分与销量两段', !!(pm && pm.score && pm.sales && pm.score.rows.length > 0));
+  ok('复盘：评分拆解含基础分', pm.score.base > 0, String(pm.score.base));
+  /* 品质因子连乘（不含随机）应接近真实品质（允许 random ±3 的偏差） */
+  var q = res.report.quality;
+  var prod = q.staff;
+  for (var k in q.factors) prod *= q.factors[k];
+  ok('复盘：因子连乘 ≈ 品质（±3）', Math.abs(prod - q.q) <= 3.05, prod.toFixed(2) + ' vs ' + q.q.toFixed(2));
+  /* 基础 + 各行影响 + 余项 = 实际总分 */
+  var sum = pm.score.base + pm.score.other;
+  pm.score.rows.forEach(function (r) { sum += r.val; });
+  ok('复盘：拆解之和 + 余项 = 实际总分', Math.abs(sum - res.total) < 1e-6, sum + ' vs ' + res.total);
+  ok('复盘：销量拆解有行', pm.sales.rows.length > 0, String(pm.sales.rows.length));
+  ok('复盘：销量拆解总份数 > 0', pm.sales.total > 0, String(pm.sales.total));
+  ok('复盘：缺 report 返回 null', E.postmortem(null, 20) === null);
+  ok('复盘：老历史不崩', E.postmortem(undefined, 20) === null);
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

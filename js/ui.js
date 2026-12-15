@@ -3005,6 +3005,57 @@ UI.render = function () {
     return html;
   }
 
+  /* ---- 设计复盘（结算页折叠面板） ---- */
+  function pmFmt(val, isScore) {
+    var a = Math.abs(val);
+    return isScore ? a.toFixed(1) : num(Math.round(a));
+  }
+  function pmRowsHtml(rows, isScore) {
+    if (!rows.length) return '';
+    var maxAbs = 0;
+    for (var i = 0; i < rows.length; i++) maxAbs = Math.max(maxAbs, Math.abs(rows[i].val));
+    var unit = isScore ? GD.I18N.T('ui.pm.pt') : GD.I18N.T('ui.pm.unitC');
+    var out = '';
+    for (var j = 0; j < rows.length; j++) {
+      var x = rows[j];
+      var up = x.val >= 0;
+      var pct = maxAbs > 0 ? Math.round(Math.abs(x.val) / maxAbs * 100) : 0;
+      var mulTxt = x.mul == null ? GD.I18N.T('ui.pm.plus') : '×' + x.mul.toFixed(2);
+      out += '<div class="pm-row ' + (up ? 'up' : 'down') + '">' +
+        '<span class="pm-name">' + esc(GD.I18N.T('ui.pm.f.' + x.key)) + '</span>' +
+        '<span class="pm-mul">' + mulTxt + '</span>' +
+        '<span class="pm-bar"><i style="width:' + pct + '%"></i></span>' +
+        '<span class="pm-val">' + (up ? '+' : '−') + pmFmt(x.val, isScore) + unit + '</span>' +
+        '</div>';
+    }
+    return out;
+  }
+  function postmortemHtml(r) {
+    if (!r || !r.report) return '';
+    var pm = E.postmortem(r.report, r.total);
+    if (!pm) return '';
+    var html = '<details class="pm"><summary>' + GD.I18N.T('ui.pm.title') + '</summary>';
+    html += '<div class="pm-sec"><div class="pm-head">' + GD.I18N.T('ui.pm.score') +
+      '<em>' + GD.I18N.T('ui.pm.est') + '</em></div>';
+    html += '<div class="pm-row base"><span class="pm-name">' + GD.I18N.T('ui.pm.base') +
+      '</span><span class="pm-mul"></span><span class="pm-bar"></span><span class="pm-val">' +
+      pm.score.base.toFixed(1) + GD.I18N.T('ui.pm.pt') + '</span></div>';
+    html += pmRowsHtml(pm.score.rows, true);
+    if (Math.abs(pm.score.other) >= 0.1) {
+      html += '<div class="pm-row other ' + (pm.score.other >= 0 ? 'up' : 'down') + '">' +
+        '<span class="pm-name">' + GD.I18N.T('ui.pm.other') + '</span>' +
+        '<span class="pm-mul"></span><span class="pm-bar"></span>' +
+        '<span class="pm-val">' + (pm.score.other >= 0 ? '+' : '−') +
+        Math.abs(pm.score.other).toFixed(1) + GD.I18N.T('ui.pm.pt') + '</span></div>';
+    }
+    html += '</div>';
+    html += '<div class="pm-sec"><div class="pm-head">' + GD.I18N.T('ui.pm.sales') +
+      '<em>' + num(pm.sales.total) + GD.I18N.T('ui.pm.unitC') + '</em></div>';
+    html += pmRowsHtml(pm.sales.rows, false);
+    html += '</div></details>';
+    return html;
+  }
+
   function buildDone() {
     var r = s.lastResult;
     if (!r) return;
@@ -3030,6 +3081,7 @@ UI.render = function () {
         (s.lastXp.ups.length ? ' · ' + s.lastXp.ups.map(function (x) { return E.staffById(s, x.id).name + GD.I18N.T('ui.0505') + x.level; }).join(GD.I18N.T('ui.0506')) : '') +
         '</div>' : '') +
       GD.I18N.T('ui.0507') +
+      postmortemHtml(r) +
       '</div>';
     setHint(GD.I18N.T('ui.0508'));
   }

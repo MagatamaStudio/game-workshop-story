@@ -286,7 +286,7 @@
     return list[1] || { id: 'mid', name: '中型', cost: 1, days: 1, sales: 1, quality: 1 };
   };
 
-  E.baseQuality = function (s, genreId, themeId, leaderId, affMul, scaleId) {
+  E.qualityFactors = function (s, genreId, themeId, leaderId, affMul, scaleId) {
     var g = E.genre(genreId);
     var leader = E.staffById(s, leaderId);
     var w = g.weights;
@@ -295,10 +295,25 @@
       leaderQ += w[k] * leader.stats[k];
       teamQ += w[k] * E.teamStat(s, k);
     }
-    var base = 0.75 * leaderQ + 0.25 * teamQ;
-    return base * E.affinity(genreId, themeId) * (affMul || 1) * 1.08 *
-      E.teamBonus(s) * E.traitQualityMul(s) * E.bonusMul(s, 'quality') * E.ruleMul(s, 'quality') *
-      E.moodMul(leader).quality * E.scale(scaleId).quality;
+    /* 团队实力：主创 0.75 + 团队 0.25，再乘基准系数 1.08。拆成「基础 + 因子」
+     * 是为了让结算页的「设计复盘」能逐项展示相性 / 特质 / 研究 / 规则 / 士气 / 规模的影响。 */
+    var staff = (0.75 * leaderQ + 0.25 * teamQ) * 1.08;
+    var factors = {
+      affinity: E.affinity(genreId, themeId) * (affMul || 1),
+      team: E.teamBonus(s),
+      trait: E.traitQualityMul(s),
+      research: E.bonusMul(s, 'quality'),
+      rule: E.ruleMul(s, 'quality'),
+      mood: E.moodMul(leader).quality,
+      scale: E.scale(scaleId).quality
+    };
+    var q = staff;
+    for (var fk in factors) q *= factors[fk];
+    return { staff: staff, factors: factors, q: q };
+  };
+
+  E.baseQuality = function (s, genreId, themeId, leaderId, affMul, scaleId) {
+    return E.qualityFactors(s, genreId, themeId, leaderId, affMul, scaleId).q;
   };
 
   E.devDuration = function (s, leaderId, scaleId) {
@@ -2135,17 +2150,32 @@
   };
 
   function rollQuality(s) {
-    var avgMode = s.project.elapsed > 0 ? s.project.modeQSum / s.project.elapsed : 0;
-    var q = E.baseQuality(s, s.plan.genre, s.plan.theme, s.plan.leader, E.planAffMul(s));
-    q *= 1 + ((s.project.eventQualityPct || 0) + avgMode) / 100;
+    var p = s.project;
+    var avgMode = p.elapsed > 0 ? p.modeQSum / p.elapsed : 0;
+    var qf = E.qualityFactors(s, s.plan.genre, s.plan.theme, s.plan.leader, E.planAffMul(s));
+    var factors = {
+      affinity: qf.factors.affinity,
+      team: qf.factors.team,
+      trait: qf.factors.trait,
+      research: qf.factors.research,
+      rule: qf.factors.rule,
+      mood: qf.factors.mood,
+      scale: p.scale ? p.scale.quality : 1,
+      event: 1 + ((p.eventQualityPct || 0) + avgMode) / 100
+    };
     /* 联合开发：对方的开发实力摊进品质 */
-    if (s.project.coop) q *= s.project.coop.qualityMul;
-    /* 规模：大制作有更高的上限 */
-    if (s.project.scale) q *= s.project.scale.quality;
+    if (p.coop) factors.coop = p.coop.qualityMul;
     /* 捉虫小游戏：点掉的 bug 换成品质 */
-    q *= E.bugQualityMul(s.project);
-    q += Math.random() * 6 - 3;
-    return Math.max(5, Math.min(E.qualityCap(s), q));
+    factors.bug = E.bugQualityMul(p);
+    var q = qf.staff;
+    for (var fk in factors) q *= factors[fk];
+    var roll = Math.random() * 6 - 3;
+    q += roll;
+    var cap = E.qualityCap(s);
+    var finalQ = Math.max(5, Math.min(cap, q));
+    /* 快照：结算页「设计复盘」靠它还原每一分是怎么来的 */
+    p.qFactors = { staff: qf.staff, factors: factors, roll: roll, cap: cap, q: finalQ, addReview: 0 };
+    return finalQ;
   }
 
   function computeReview(s) {
@@ -2161,6 +2191,10 @@
       if (!E.ruleFlag(s, 'noBias') && c.hate === s.plan.genre) v -= 1.0;
       v += (Math.random() * 2 - 1) * E.ruleMul(s, 'reviewNoise');
       scores.push(Math.max(1, Math.min(10, Math.round(v))));
+    }
+    /* 快照「直接加分」（研究 / 设备 / 声望），设计复盘要用 */
+    if (s.project.qFactors) {
+      s.project.qFactors.addReview = E.bonusAdd(s, 'review') + (s.rep || 0) / 100 * BAL.reviewRepCoef;
     }
     var total = 0;
     for (var j = 0; j < scores.length; j++) total += scores[j];
@@ -2563,6 +2597,24 @@
     var rb = E.regionBase(s);
     s.sales.regionBase = rb.list;
     s.sales.pbar = rb.pbar;
+    /* 设计复盘快照：销量因子在开卖时冻结，事后员工/日期变了也不影响 */
+    s.sales.factors = {
+      install: E.effInstall(s, E.platform(s)),
+      fan: fanF,
+      score: scoreF,
+      window: windowMult,
+      salesBonus: salesMult,
+      clash: clashMult,
+      sequel: sequelMult,
+      debut: debutMult,
+      trend: trendMult,
+      nost: nostMult,
+      salesCoop: coopSales,
+      scale: scaleSales,
+      research: E.bonusMul(s, 'sales'),
+      rule: E.ruleSalesMul(s),
+      rnd: rnd
+    };
     s.phase = 'sales';
     s.timer = 0;
   };
@@ -2970,6 +3022,13 @@
         /* 记录这部作品的四个单项分，年底评「最佳画面 / 音乐 / 剧情」要用 */
         var myCats = E.catScores(s, s.plan, s.review.total);
         s.lastResult.cats = myCats;
+        /* 设计复盘快照：随历史一起存，之后随时能回看这一部怎么来的 */
+        s.lastResult.report = (s.project && s.project.qFactors) ? {
+          quality: s.project.qFactors,
+          sales: (s.sales && s.sales.factors) || null,
+          copies: s.sales ? s.sales.total : 0,
+          revenue: s.sales ? s.sales.revenue : 0
+        } : null;
   /* 破纪录：跟历史最高比，结算时高亮 */
   var prevBest = (s.best && typeof s.best.total === 'number') ? s.best.total : 0;
   var isFirst = s.history.length <= 1;
@@ -3863,6 +3922,54 @@
   };
 
   /* ---------------- 离线 ---------------- */
+
+  /* 设计复盘：把品质 / 销量因子整理成「维度 + 倍率 + 影响」。
+   * 评分用顺序拆解（reviewBase 非线性），销量用乘积拆解。只读，不改任何数值。 */
+  E.postmortem = function (report, actualTotal) {
+    if (!report || !report.quality) return null;
+    var q = report.quality;
+    var cap = q.cap || 100;
+    var S = function (x) { return 4 * E.reviewBase(x, cap); };
+    var scoreRows = [];
+    var cur = q.staff;
+    var baseScore = S(cur);
+    var addPts = 4 * (q.addReview || 0);
+    if (Math.abs(addPts) >= 0.05) scoreRows.push({ key: 'addReview', mul: null, val: addPts });
+    var order = ['affinity', 'team', 'trait', 'research', 'rule', 'mood', 'scale', 'event', 'coop', 'bug'];
+    for (var i = 0; i < order.length; i++) {
+      var k = order[i];
+      var m = q.factors[k];
+      if (m == null) continue;
+      var next = cur * m;
+      var delta = S(next) - S(cur);
+      cur = next;
+      if (Math.abs(delta) < 0.05 && Math.abs(m - 1) < 0.005) continue;
+      scoreRows.push({ key: k, mul: m, val: delta });
+    }
+    var est = baseScore;
+    for (var r1 = 0; r1 < scoreRows.length; r1++) est += scoreRows[r1].val;
+    scoreRows.sort(function (a, b) { return Math.abs(b.val) - Math.abs(a.val); });
+    var other = (actualTotal == null ? cur : actualTotal) - est;
+
+    var salesRows = [];
+    var sf = report.sales;
+    var totalCopies = report.copies || 0;
+    if (sf) {
+      var order2 = ['install', 'fan', 'score', 'window', 'salesBonus', 'clash', 'sequel', 'debut', 'trend', 'nost', 'salesCoop', 'scale', 'research', 'rule', 'rnd'];
+      for (var j = 0; j < order2.length; j++) {
+        var k2 = order2[j];
+        var m2 = sf[k2];
+        if (m2 == null || !isFinite(m2) || m2 <= 0) continue;
+        if (Math.abs(m2 - 1) < 0.005) continue;
+        salesRows.push({ key: k2, mul: m2, val: totalCopies * (1 - 1 / m2) });
+      }
+      salesRows.sort(function (a, b) { return Math.abs(b.val) - Math.abs(a.val); });
+    }
+    return {
+      score: { base: baseScore, rows: scoreRows, other: other },
+      sales: { rows: salesRows, total: totalCopies, revenue: report.revenue || 0 }
+    };
+  };
 
   E.offline = function (s, realSeconds) {
     var elapsed = Math.max(0, Math.min(realSeconds, BAL.offlineCapHours * 3600));

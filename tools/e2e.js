@@ -1871,6 +1871,25 @@ await sleep(150);
   check('销售结束进入结算', done.phase === 'done' && done.rows === 6, 'rows=' + done.rows);
   check('结算显示利润', done.hasProfit === true);
 
+  /* 设计复盘：结算页有可展开面板，含评分 / 销量两段、各维度影响条 */
+  var pm = await evalJs(`(() => {
+    const d = document.querySelector('details.pm');
+    if (!d) return { has: false };
+    d.open = true;
+    return {
+      has: true,
+      summary: (d.querySelector('summary') || {}).textContent || '',
+      secs: d.querySelectorAll('.pm-sec').length,
+      rows: d.querySelectorAll('.pm-row').length,
+      hasBar: !!d.querySelector('.pm-row .pm-bar i'),
+      hasUp: !!d.querySelector('.pm-row.up')
+    };
+  })()`);
+  check('结算页有设计复盘面板', pm.has === true && pm.summary.length > 0, pm.summary);
+  check('复盘分评分 / 销量两段', pm.secs === 2, 'secs=' + pm.secs);
+  check('复盘列出各维度影响条', pm.rows >= 3 && pm.hasBar === true && pm.hasUp === true,
+    'rows=' + pm.rows);
+
   await evalJs(`document.querySelector('[data-act="next"]').click()`);
   await sleep(300);
   var next = await evalJs(`({ phase: GD.getState().phase, round: GD.getState().round, genres: document.querySelectorAll('[data-plan^="genre:"]').length })`);
