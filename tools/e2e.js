@@ -1732,6 +1732,52 @@ await sleep(150);
     resumeEsc > resumeEsc0,
     '溜走 ' + resumeEsc0 + ' → ' + resumeEsc + ' · ' + JSON.stringify(resumeDbg));
 
+  /* 小决定期间已有虫不重排、不消失；新虫也不能压在弹窗上 */
+  await evalJs(`(function () {
+    var c = GD.BAL.bug;
+    c.firstIn = 0.2; c.everyMin = 0.2; c.everyMax = 0.25; c.life = 30;
+    GD.UI.rebuild();
+  })()`);
+  var spawn0 = await waitABug();
+  await sleep(500);
+  var spawnRes = await evalJs(`(function () {
+    var s = GD.getState();
+    var bugs = [].slice.call(document.querySelectorAll('#bug-layer .bug'));
+    s.micro = { uid: (s.microUid = (s.microUid || 0) + 1), item: GD.MICRO[0], ttl: 9999 };
+    GD.UI.render();
+    return {
+      n: bugs.length,
+      pos: bugs.map(function (b) { return b.style.left + ',' + b.style.top; }).join('|')
+    };
+  })()`);
+  await sleep(1200);
+  var spawnAfter = await evalJs(`(function () {
+    var bugs = [].slice.call(document.querySelectorAll('#bug-layer .bug'));
+    var m = document.getElementById('micro');
+    var mr = m ? m.getBoundingClientRect() : null;
+    var overlap = 0;
+    bugs.forEach(function (b) {
+      var r = b.getBoundingClientRect();
+      if (mr && mr.width && !(r.right < mr.left || r.left > mr.right ||
+        r.bottom < mr.top || r.top > mr.bottom)) overlap++;
+    });
+    return {
+      n: bugs.length,
+      pos: bugs.map(function (b) { return b.style.left + ',' + b.style.top; }).join('|'),
+      overlap: overlap
+    };
+  })()`);
+  check('小决定期间已有虫不消失', spawn0 > 0 && spawnAfter.n >= spawnRes.n,
+    '虫子 ' + spawnRes.n + ' → ' + spawnAfter.n);
+  check('小决定期间虫子位置不重排', spawnAfter.pos.indexOf(spawnRes.pos.split('|')[0]) >= 0,
+    spawnAfter.pos === spawnRes.pos ? '位置不变' : '原虫仍在（可能多了新虫）');
+  check('小决定期间新虫不压在弹窗上', spawnAfter.overlap === 0, 'overlap=' + spawnAfter.overlap);
+  await evalJs(`(function () {
+    var s = GD.getState();
+    s.micro = null;
+    GD.UI.render();
+  })()`);
+
   /* 还原虫子配置 */
   await evalJs(`(function () {
     var c = GD.BAL.bug, k = window.__bugConf;

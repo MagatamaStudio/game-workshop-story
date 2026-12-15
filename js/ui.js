@@ -1705,6 +1705,16 @@ UI.render = function () {
     return true;   /* 底下什么都没有（跑到卡片外了），按不安全处理 */
   }
 
+  /* 小决定是普通流内元素、在虫层下面，elementsFromPoint 看不到它，
+   * 所以单独按矩形判断新虫会不会压到弹窗。 */
+  function bugOverMicro(r) {
+    var m = byId('micro');
+    if (!m || m.hidden) return false;
+    var mr = m.getBoundingClientRect();
+    if (!mr.width || !mr.height) return false;
+    return !(r.right < mr.left || r.left > mr.right || r.bottom < mr.top || r.top > mr.bottom);
+  }
+
   /* 虫子的中心 + 四个内缩角都要落在安全位置才算数 */
   function bugSpotSafe(node, r) {
     var w = r.width, h = r.height;
@@ -1780,7 +1790,7 @@ UI.render = function () {
       node.style.top = y.toFixed(1) + 'px';
       var r = node.getBoundingClientRect();
       var hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      if (hit === node && bugSpotSafe(node, r)) return true;
+      if (hit === node && bugSpotSafe(node, r) && !bugOverMicro(r)) return true;
     }
     return false;
   }
@@ -1821,7 +1831,10 @@ UI.render = function () {
      * 放不下就被当成「溜走」收掉 —— 玩家看到的就是「小决定一来虫子全没了」。
      * 这段时间计时本来就是冻住的，位置也一并冻住，等小决定关掉再重排。 */
     var logEl = byId('devlog');
-    var sig = (s.micro ? 'm' : '-') + '|' + (logEl ? Math.round(logEl.getBoundingClientRect().height) : 0) +
+    /* 注意：sig 里不要放 s.micro —— 小决定弹出/收起会让 sig 变一次，进而
+     * 触发整轮重排；而虫子此时位置本来就是冻结的，重排反而可能把它们判成
+     * 不安全收掉。版面是否真的变了，只看日志/虫层/视口尺寸。 */
+    var sig = (logEl ? Math.round(logEl.getBoundingClientRect().height) : 0) +
       '|' + Math.round(layer.getBoundingClientRect().height) +
       '|' + Math.round(window.innerHeight) + '|' + Math.round(window.innerWidth);
     if (!microOn && b.sig !== sig) {
@@ -1839,8 +1852,8 @@ UI.render = function () {
       }
     }
 
-    /* 小决定期间照常出新虫，但场上仍受 maxAlive 限制，堆不起来；
-     * 真正的保护在下面「不判过期」那一行——虫子不会趁你选小决定时溜走。 */
+    /* 小决定期间照常出新虫，但新虫会避开弹窗（见 bugOverMicro）；
+     * 已存在的虫子位置不动、不判过期。 */
     if (pr > 0.03 && pr < 0.97 && b.list.length < (c.maxAlive || 3) && now >= b.next) {
       b.next = now + c.everyMin + Math.random() * Math.max(0, (c.everyMax || c.everyMin) - c.everyMin);
       b.uid++;
