@@ -1323,6 +1323,7 @@ GD.DECLARATIONS_RETRY = [
     /* 团队 */
     hireFeeDays: 70,          // 签约金 = 日薪 × 70 天
     fireDays: 30,             // 遣散费 = 日薪 × 30 天
+    retainPayDays: 30,        // 提振 = 日薪 × 30 天（1 个月薪水，救急用）
     seatCosts: [120000, 220000, 380000, 620000, 980000],   // 第 4/5/6/7/8 个工位
     refreshCost: 10000,       // 换一批候选人
     teamSpeedBonus: 4,        // 每多一人，开发快 4 秒

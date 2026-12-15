@@ -788,7 +788,7 @@
 
   /* 提振：低忠诚时花 1.5 个月工资，忠诚 +30、士气 +10，每人每部一次 */
   E.retainCost = function (s, st) {
-    return Math.round(E.effSalary(s, st) * (BAL.retainPayDays || 45));
+    return Math.round(E.effSalary(s, st) * (BAL.retainPayDays || 30));
   };
   E.retainBlock = function (s, id) {
     if (s.phase !== 'planning') return 'phase';
