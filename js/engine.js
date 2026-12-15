@@ -239,12 +239,26 @@
 
   E.platformAge = function (p, year) { return year - p.year; };
 
+  /* 有没有「更新且已上市」的机型 —— 用来让旧平台换代后掉档 */
+  E.hasNewerPlatform = function (p, year) {
+    if (!p || !Array.isArray(GD.PLATFORMS)) return false;
+    for (var i = 0; i < GD.PLATFORMS.length; i++) {
+      var q = GD.PLATFORMS[i];
+      if (!q || q.id === p.id) continue;
+      if (q.year > p.year && q.year <= year) return true;
+    }
+    return false;
+  };
+
   E.popMult = function (p, year) {
     var age = Math.max(0, year - p.year);
+    var idx = GD.POP.length - 1;
     for (var i = 0; i < GD.POP.length; i++) {
-      if (age < GD.POP[i].under) return GD.POP[i].mult;
+      if (age < GD.POP[i].under) { idx = i; break; }
     }
-    return 0.12;
+    /* B：更新的机型上市后，旧平台人气再降一档（不会让新平台自己掉） */
+    if (E.hasNewerPlatform(p, year) && idx < GD.POP.length - 1) idx++;
+    return GD.POP[idx].mult;
   };
 
   /* 有效装机量：基础装机 × 人气系数 */
@@ -669,7 +683,9 @@
     var fee = E.hireFee(s, r);
     if (s.money < fee) return false;
     s.money -= fee;
-    s.staff.push(E.makeStaff(id));
+    var hired = E.makeStaff(id);
+    hired.hiredYear = E.year(s);   /* 入职年按当年算，别再用开局年 */
+    s.staff.push(hired);
     s.hiredFee = (s.hiredFee || 0) + fee;
     E.rollCandidates(s);
     return true;
@@ -3465,7 +3481,11 @@
     s.awards = [];
     s.myPlatform = null;
     s.furniture = [];
-    s.staff = GD.FOUNDERS.map(function (id) { return E.makeStaff(id); });
+    s.staff = GD.FOUNDERS.map(function (id) {
+      var st = E.makeStaff(id);
+      st.hiredYear = E.year(s);   /* 重开公司时从当年重新算司龄 */
+      return st;
+    });
     s.seats = 3;
     s.seatCap = d.eff.seatCap || 8;
     s.fans = Math.round((s.fans || 0) * BAL.newCompanyFansKeep * (d.eff.fansMul || 1));
@@ -4341,7 +4361,17 @@
         m.stamina = clampMood(clampNum(x.stamina, 0, 100, BAL.staminaStart));
         m.loyalty = clampMood(clampNum(x.loyalty, 0, 100, 60));
         m.mastery = Math.max(0, Math.round(clampNum(x.mastery, 0, 100000, 0)));
-        m.hiredYear = Math.round(clampNum(x.hiredYear, 1900, 2200, BAL.startYear));
+        if (x.hiredYear != null && isFinite(x.hiredYear)) {
+          m.hiredYear = Math.round(clampNum(x.hiredYear, 1900, 2200, BAL.startYear));
+        } else {
+          /* 老存档没有入职年：默认开局年，但如果按开局年算已经到退休线，
+           * 就退回「当前年 - 12」，避免一读档老员工集体退休。 */
+          var hy = BAL.startYear;
+          if (E.staffRetireYear({ id: x.id, hiredYear: hy }) <= E.year(s)) {
+            hy = Math.max(BAL.startYear, E.year(s) - 12);
+          }
+          m.hiredYear = hy;
+        }
         staff.push(m);
       });
     }

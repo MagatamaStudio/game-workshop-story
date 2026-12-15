@@ -4505,5 +4505,40 @@ function playOne(s, plan, choice) {
   ok('员工：老存档补员工墙数组', Array.isArray(back.staffRetired));
 })();
 
+/* ---------------- 入职年修复 + 平台人气 A+B ---------------- */
+(function () {
+  var hs = E.newGame();
+  hs.day = (1995 - BAL.startYear) * BAL.daysPerYear;
+  hs.money = 1e9; hs.phase = 'planning'; hs.seats = 6;
+  var cid = hs.candidates[0];
+  ok('员工：新招员工入职年按当年算', E.hire(hs, cid) === true &&
+    hs.staff[hs.staff.length - 1].hiredYear === 1995,
+    String(hs.staff[hs.staff.length - 1].hiredYear));
+  var nh = hs.staff[hs.staff.length - 1];
+  ok('员工：1995 招的人不会马上退休', E.staffRetireYear(nh) >= 2019,
+    String(E.staffRetireYear(nh)));
+
+  var raw = JSON.parse(E.serialize(E.newGame()));
+  raw.day = (1998 - BAL.startYear) * BAL.daysPerYear;
+  delete raw.staff[0].hiredYear;
+  var old = E.deserialize(JSON.stringify(raw));
+  ok('员工：老存档缺入职年不会一读档就退休',
+    E.staffRetireYear(old.staff[0]) > 1998, String(E.staffRetireYear(old.staff[0])));
+
+  var pdef = function (id) {
+    return GD.PLATFORMS.filter(function (x) { return x.id === id; })[0];
+  };
+  ok('平台：首年人气 0.80', E.popMult(pdef('l1'), 1978) === 0.80,
+    String(E.popMult(pdef('l1'), 1978)));
+  ok('平台：第二年人气 1.05', E.popMult(pdef('l1'), 1979) === 1.05,
+    String(E.popMult(pdef('l1'), 1979)));
+  ok('平台：新平台当年不受换代降档', E.popMult(pdef('icd'), 1994) === 0.80,
+    String(E.popMult(pdef('icd'), 1994)));
+  ok('平台：旧平台被更新的机型降一档', E.popMult(pdef('i16'), 1995) === 0.30,
+    'i16 1995 = ' + E.popMult(pdef('i16'), 1995));
+  ok('平台：没有更新机型时不降档', E.popMult(pdef('i16'), 1989) === 0.80,
+    'i16 1989 = ' + E.popMult(pdef('i16'), 1989));
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);
