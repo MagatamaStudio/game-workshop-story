@@ -1590,7 +1590,7 @@ UI.render = function () {
       GD.I18N.T('ui.0186') +
       GD.I18N.T('ui.0187') +
       '</div>' +
-      '<div class="micro" id="micro" hidden></div>' +
+      '<div class="micro-slot"><div class="micro" id="micro" hidden></div></div>' +
       '<div class="bug-bar">' + GD.I18N.T('ui.0720') +
       '<b id="bug-n">' + ((s.project && s.project.bugFixed) || 0) + '</b>' +
       GD.I18N.T('ui.0721') +

@@ -1705,6 +1705,32 @@ await sleep(150);
     freezeAfter.n > 0 && freezeAfter.hit === freezeAfter.n,
     '可点 ' + freezeAfter.hit + ' / ' + freezeAfter.n);
 
+  var microLayout = await evalJs(`(function () {
+    var m = document.getElementById('micro');
+    var head = document.querySelector('.dev-head');
+    var bar = document.querySelector('.dev .bar');
+    if (!m || !head || !bar) return { ok: false };
+    var mr = m.getBoundingClientRect();
+    var hr = head.getBoundingClientRect();
+    var br = bar.getBoundingClientRect();
+    var slot = m.parentNode ? m.parentNode.getBoundingClientRect() : null;
+    return {
+      ok: true,
+      top: Math.round(mr.top),
+      headBottom: Math.round(hr.bottom),
+      barBottom: Math.round(br.bottom),
+      bottom: Math.round(mr.bottom),
+      slotBottom: slot ? Math.round(slot.bottom) : null,
+      height: Math.round(mr.height)
+    };
+  })()`);
+  check('小决定占预留槽位，不压住标题与进度条',
+    microLayout.ok === true &&
+    microLayout.top >= microLayout.barBottom - 1 &&
+    microLayout.top >= microLayout.headBottom - 1 &&
+    (microLayout.slotBottom == null || microLayout.bottom <= microLayout.slotBottom + 1),
+    JSON.stringify(microLayout));
+
   /* 关掉小决定，虫子应该恢复计时并正常溜走。
    * 期间可能又自然弹出新的小决定（会再次冻结），所以边等边清。 */
   var resumeEsc0 = await evalJs(`(function () {
