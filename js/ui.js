@@ -3267,8 +3267,8 @@ UI.render = function () {
       html += '</svg>';
       html += '<div class="map-table">' +
         '<div class="map-row h"><span>' + GD.I18N.T('ui.0817') + '</span><span>' +
-        GD.I18N.T('ui.0820') + '</span><span>' + GD.I18N.T('ui.0482') + '</span><span>' +
-        GD.I18N.T('ui.0483') + '</span></div>';
+        GD.I18N.T('ui.0820') + '</span><span>' + GD.I18N.T('ui.map.copies') + '</span><span>' +
+        GD.I18N.T('ui.map.revenue') + '</span></div>';
       regs.forEach(function (r, i) {
         var on = r.id === ui.mktRegion ? ' on' : '';
         html += '<button class="map-row' + on + '" data-region="' + r.id + '">' +

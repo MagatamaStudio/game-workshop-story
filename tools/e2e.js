@@ -2029,6 +2029,23 @@ await sleep(150);
   check('地图下方每个地区一行、含份额/销量/收入',
     mapInfo.rows === 5 && mapInfo.cells === 4 && /[0-9]/.test(mapInfo.first),
     mapInfo.rows + ' 行 · ' + mapInfo.cells + ' 列 · ' + mapInfo.first);
+  var mapHeader = await evalJs(`(function () {
+    var wm = document.getElementById('worldmap');
+    return {
+      dupCopies: document.querySelectorAll('#copies').length,
+      dupRevenue: document.querySelectorAll('#revenue').length,
+      inMap: wm ? wm.querySelectorAll('#copies').length + wm.querySelectorAll('#revenue').length : -1,
+      cols: wm ? wm.querySelectorAll('.map-row.h .sales-col').length : -1,
+      header: (wm && wm.querySelector('.map-row.h')) ? wm.querySelector('.map-row.h').textContent : ''
+    };
+  })()`);
+  check('世界市场表头不复用销售统计块（无重复 ID）',
+    mapHeader.dupCopies === 1 && mapHeader.dupRevenue === 1 &&
+    mapHeader.inMap === 0 && mapHeader.cols === 0,
+    JSON.stringify(mapHeader));
+  check('世界市场表头显示累计销量与累计收入',
+    mapHeader.header.indexOf('累计销量') >= 0 && mapHeader.header.indexOf('累计收入') >= 0,
+    mapHeader.header);
 
   /* 世界市场与投放地区应在同一行并排，而不是上下两长条 */
   var salesCols = await evalJs(`(function () {
