@@ -13,7 +13,9 @@
     phase: null, planSig: '', revealed: -1, totalShown: false,
     weekCount: 0, lines: {}, logCount: -1, staffCount: -1, microUid: null, awardCount: 0, yearCount: 0,
     researchCount: 0, bound: false, lastError: '', mpPick: null, bankStep: 1,
-  portIdx: null, aTab: 'works'
+  portIdx: null, aTab: 'works',
+  autoPause: { micro: false, event: false, sales: false, year: false },
+  autoInit: false, autoLastPhase: null, autoLastYear: null, autoLastMicro: null
   };
 
   function byId(id) { return document.getElementById(id); }
@@ -80,6 +82,11 @@
     ui.lastContract = s.lastContract || null;
   ui.platSeen = {};
   ui.slowToast = readSlowToast();
+  ui.autoPause = readAutoPause();
+  ui.autoInit = true;
+  ui.autoLastPhase = s.phase;
+  ui.autoLastYear = E.year(s);
+  ui.autoLastMicro = s.micro ? s.micro.uid : null;
   s.salesHold = false;
   ui.platSeenInit = 0;
     el.money = byId('money');
@@ -87,6 +94,7 @@
     el.rep = byId('rep');
     el.platform = byId('platform');
     el.date = byId('date');
+    el.pause = byId('pausebtn');
     el.desks = byId('desks');
     el.scene = byId('office-scene');
     el.stage = byId('stage');
@@ -379,7 +387,12 @@
         return;
       }
 
-      if (researchId) {        if (E.startResearch(s, researchId)) {
+      if (researchId) {
+        var didResearch = false;
+        if (E.researchQueued(s) === researchId) didResearch = E.cancelResearchQueue(s);
+        else if (E.researchActive(s)) didResearch = E.queueResearch(s, researchId);
+        else didResearch = E.startResearch(s, researchId);
+        if (didResearch) {
           GD.SFX.research();
           renderResearch();
           if (hooks.onSave) hooks.onSave();
@@ -453,6 +466,20 @@
           GD.SFX.bad();
           if (fr.reason === 'money') setHint(GD.I18N.T('ui.0044') + money(fr.cost) + GD.I18N.T('ui.0033'));
           else if (fr.reason === 'last') setHint(GD.I18N.T('ui.0045'));
+        }
+        return;
+      }
+      if (panelAct === 'pause') {
+        UI.togglePause();
+        return;
+      }
+      if (String(panelAct || '').indexOf('autopause:') === 0) {
+        var apKey = String(panelAct).split(':')[1];
+        if (ui.autoPause && ui.autoPause[apKey] != null) {
+          ui.autoPause[apKey] = !ui.autoPause[apKey];
+          writeAutoPause();
+          GD.SFX.click();
+          renderSettings();
         }
         return;
       }
@@ -840,6 +867,20 @@
       UI.render();
     });
 
+    /* 空格：全局暂停 / 继续（输入框里不抢空格） */
+    document.addEventListener('keydown', function (ev) {
+      if (!s) return;
+      var tg = ev.target || {};
+      var tag = String(tg.tagName || tg.tag || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      var k = String(ev.key || '');
+      var c = String(ev.code || '');
+      if (k === ' ' || k === 'Spacebar' || k === 'Space' || c === 'Space') {
+        if (ev.preventDefault) ev.preventDefault();
+        if (UI.togglePause) UI.togglePause();
+      }
+    });
+
     /* 作品名输入：不重建界面，避免打字时输入框失焦 */
     document.addEventListener('input', function (ev) {
       if (!ev.target || ev.target.id !== 'plan-name') return;
@@ -864,6 +905,63 @@ UI.rebuild = function () {
   UI.render();
 };
 
+  function syncPauseBtn() {
+    var btn = el.pause || byId('pausebtn');
+    if (!btn) return;
+    var paused = E.isPaused(s);
+    var txt = GD.I18N.T(paused ? 'ui.pause.paused' : 'ui.pause.run');
+    if (btn.textContent !== txt) btn.textContent = txt;
+    var tip = GD.I18N.T('ui.pause.title');
+    btn.setAttribute('title', tip);
+    btn.setAttribute('aria-label', tip);
+    btn.classList.toggle('paused', paused);
+  }
+
+  UI.togglePause = function () {
+    if (!s) return false;
+    var next = !E.isPaused(s);
+    E.setPaused(s, next);
+    if (GD.SFX) GD.SFX.click();
+    syncPauseBtn();
+    return next;
+  };
+
+  function tryAutoPause() {
+    if (!s || E.isPaused(s)) return false;
+    E.setPaused(s, true);
+    if (GD.SFX) GD.SFX.click();
+    syncPauseBtn();
+    return true;
+  }
+
+  /* 自动暂停：只在「新出现」的瞬间触发，恢复后同一状态不会再停一次 */
+  function checkAutoPause() {
+    if (!s || !ui.autoPause) return;
+    if (!ui.autoInit) {
+      ui.autoInit = true;
+      ui.autoLastPhase = s.phase;
+      ui.autoLastYear = E.year(s);
+      ui.autoLastMicro = s.micro ? s.micro.uid : null;
+      return;
+    }
+    var phase = s.phase;
+    if (phase !== ui.autoLastPhase) {
+      ui.autoLastPhase = phase;
+      if (phase === 'event' && ui.autoPause.event) tryAutoPause();
+      if (phase === 'sales' && ui.autoPause.sales) tryAutoPause();
+    }
+    var mUid = s.micro ? s.micro.uid : null;
+    if (mUid != null && mUid !== ui.autoLastMicro) {
+      ui.autoLastMicro = mUid;
+      if (ui.autoPause.micro) tryAutoPause();
+    }
+    var yr = E.year(s);
+    if (yr !== ui.autoLastYear) {
+      ui.autoLastYear = yr;
+      if (ui.autoPause.year) tryAutoPause();
+    }
+  }
+
 UI.render = function () {
     if (!s) return;
 
@@ -873,6 +971,8 @@ UI.render = function () {
     el.rep.textContent = String(Math.round(s.rep || 0));
     el.platform.textContent = E.platformLabel(E.platform(s));
     el.date.textContent = E.dateString(s.day);
+    checkAutoPause();
+    syncPauseBtn();
 
     if ((s.yearResults || []).length > (ui.yearCount || 0)) {
       var y = s.yearResults[s.yearResults.length - 1];
@@ -1098,6 +1198,21 @@ UI.render = function () {
   }
   function writeSlowToast(v) {
     try { localStorage.setItem('garageStudio.slowToast', v ? '1' : '0'); } catch (e) { }
+  }
+
+  var AUTO_PAUSE_KEY = 'gameWorkshop.autoPause';
+  function readAutoPause() {
+    try {
+      var raw = localStorage.getItem(AUTO_PAUSE_KEY);
+      var o = raw ? JSON.parse(raw) : null;
+      if (!o || typeof o !== 'object') o = {};
+      return { micro: !!o.micro, event: !!o.event, sales: !!o.sales, year: !!o.year };
+    } catch (e) {
+      return { micro: false, event: false, sales: false, year: false };
+    }
+  }
+  function writeAutoPause() {
+    try { localStorage.setItem(AUTO_PAUSE_KEY, JSON.stringify(ui.autoPause)); } catch (e) { }
   }
 
   function applyError() {
@@ -1814,15 +1929,16 @@ UI.render = function () {
     /* 小决定和虫子都是限时的，撞在一起玩家顾不过来：选小决定那几秒，
      * 虫子白白溜走。所以小决定显示期间把虫子计时冻住，
      * 关掉之后把冻住的时长补回给每只虫子（和下一次出虫）。 */
-    var microOn = !!s.micro;
-    if (microOn && !ui.bugPausedAt) {
+    var pausedGame = !!s.paused;
+    var frozen = !!s.micro || pausedGame;
+    if (frozen && !ui.bugPausedAt) {
       ui.bugPausedAt = now;
-    } else if (!microOn && ui.bugPausedAt) {
-      var paused = now - ui.bugPausedAt;
+    } else if (!frozen && ui.bugPausedAt) {
+      var held = now - ui.bugPausedAt;
       ui.bugPausedAt = 0;
-      if (paused > 0) {
-        b.next += paused;
-        for (var pi = 0; pi < b.list.length; pi++) b.list[pi].die += paused;
+      if (held > 0) {
+        b.next += held;
+        for (var pi = 0; pi < b.list.length; pi++) b.list[pi].die += held;
       }
     }
 
@@ -1837,7 +1953,7 @@ UI.render = function () {
     var sig = (logEl ? Math.round(logEl.getBoundingClientRect().height) : 0) +
       '|' + Math.round(layer.getBoundingClientRect().height) +
       '|' + Math.round(window.innerHeight) + '|' + Math.round(window.innerWidth);
-    if (!microOn && b.sig !== sig) {
+    if (!frozen && b.sig !== sig) {
       b.sig = sig;
       for (var vi = b.list.length - 1; vi >= 0; vi--) {
         var vb = b.list[vi];
@@ -1854,7 +1970,7 @@ UI.render = function () {
 
     /* 小决定期间照常出新虫，但新虫会避开弹窗（见 bugOverMicro）；
      * 已存在的虫子位置不动、不判过期。 */
-    if (pr > 0.03 && pr < 0.97 && b.list.length < (c.maxAlive || 3) && now >= b.next) {
+    if (!pausedGame && pr > 0.03 && pr < 0.97 && b.list.length < (c.maxAlive || 3) && now >= b.next) {
       b.next = now + c.everyMin + Math.random() * Math.max(0, (c.everyMax || c.everyMin) - c.everyMin);
       b.uid++;
       var roll = E.rollBug();
@@ -1877,7 +1993,7 @@ UI.render = function () {
     for (var i = b.list.length - 1; i >= 0; i--) {
       var it = b.list[i];
       /* 小决定期间不判过期：时间会在关闭时补回去 */
-      if (!microOn && now >= it.die) {
+      if (!frozen && now >= it.die) {
         if (it.el.parentNode) it.el.parentNode.removeChild(it.el);
         b.list.splice(i, 1);
         E.escapeBug(s);
@@ -2141,6 +2257,25 @@ UI.render = function () {
     return html;
   }
 
+  function autoPauseSettingsHtml() {
+    var rows = [
+      ['micro', 'ui.ap.micro'],
+      ['event', 'ui.ap.event'],
+      ['sales', 'ui.ap.sales'],
+      ['year', 'ui.ap.year']
+    ];
+    var html = '<div class="panel-block"><div class="block-title">' + GD.I18N.T('ui.ap.title') + '</div>';
+    rows.forEach(function (r) {
+      var on = !!(ui.autoPause && ui.autoPause[r[0]]);
+      html += '<div class="set-row"><b>' + esc(GD.I18N.T(r[1])) + '</b><span>' +
+        esc(GD.I18N.T(on ? 'ui.ap.on' : 'ui.ap.off')) + '</span>' +
+        '<button class="ghost tiny" data-act="autopause:' + r[0] + '">' +
+        esc(GD.I18N.T('ui.ap.toggle')) + '</button></div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
   function renderSettings() {
     var vol = (GD.SFX && GD.SFX.label) ? GD.SFX.label() : '—';
     var bgm = GD.SFX && GD.SFX.bgmEnabled && GD.SFX.bgmEnabled();
@@ -2158,6 +2293,8 @@ UI.render = function () {
       GD.I18N.T('ui.0246') + (ui.slowToast ? GD.I18N.T('ui.0247') : GD.I18N.T('ui.0248')) + '</span>' +
       GD.I18N.T('ui.0249') +
       '</div>' +
+
+      autoPauseSettingsHtml() +
 
       GD.I18N.T('ui.0250') +
       GD.I18N.T('ui.0251') +
@@ -2395,10 +2532,13 @@ UI.render = function () {
     var prog = E.researchProgress(s);
     var doneN = (s.research && s.research.done) ? s.research.done.length : 0;
     var gearN = (s.furniture || []).length;
+    var queuedId = E.researchQueued(s);
+    var queuedItem = queuedId ? E.researchById(queuedId) : null;
 
     var sub = tab === 'research'
       ? GD.I18N.T('ui.0310') + doneN + ' / ' + GD.RESEARCH.length + ' · ' +
-        (active ? GD.I18N.T('ui.0311') + esc(E.researchById(active.id).name) + ' ' + Math.round(prog * 100) + '%' : GD.I18N.T('ui.0312'))
+        (active ? GD.I18N.T('ui.0311') + esc(E.researchById(active.id).name) + ' ' + Math.round(prog * 100) + '%' : GD.I18N.T('ui.0312')) +
+        (queuedItem ? GD.I18N.T('ui.res.queueSub') + esc(queuedItem.name) : '')
       : GD.I18N.T('ui.0313') + gearN + ' / ' + GD.GEAR.length;
 
     var html = '<div class="panel-card">' +
@@ -2415,6 +2555,7 @@ UI.render = function () {
   }
 
   function researchBody(active, prog) {
+    var queuedId = E.researchQueued(s);
     var html = '';
     GD.RESEARCH_BRANCHES.forEach(function (b) {
       html += '<div class="res-branch">' +
@@ -2424,17 +2565,24 @@ UI.render = function () {
         if (it.branch !== b.id) return;
         var done = E.researchDone(s, it.id);
         var running = !!active && active.id === it.id;
+        var isQueued = queuedId === it.id;
         var cost = E.researchCost(s, it);
         var from = E.researchFrom(it);
         var locked = from > E.year(s);
-        var busy = done || running || locked || !!active || s.money < cost;
+        var busy = done || running || locked || (!active && s.money < cost);
+        var canQueue = !!active && !done && !running && !locked;
+        var meta = (locked ? from + GD.I18N.T('ui.0317') : money(cost) + ' · ' + it.days + GD.I18N.T('ui.0318')) +
+          (running ? ' · ' + Math.round(prog * 100) + '%'
+            : isQueued ? ' · ' + GD.I18N.T('ui.res.queued')
+              : canQueue ? ' · ' + GD.I18N.T('ui.res.queue') : '');
+        var qTip = canQueue ? (isQueued ? GD.I18N.T('ui.res.cancelTitle') : GD.I18N.T('ui.res.queueTitle')) : '';
         html += '<button class="res-item' + (done ? ' done' : '') + (running ? ' running' : '') +
-          (locked ? ' locked' : '') + '"' +
-          ' data-research="' + it.id + '"' + (busy ? ' disabled' : '') + '>' +
+          (isQueued ? ' queued' : '') + (locked ? ' locked' : '') + '"' +
+          ' data-research="' + it.id + '"' + (busy ? ' disabled' : '') +
+          (qTip ? ' title="' + esc(qTip) + '"' : '') + '>' +
           '<span class="res-name">' + esc(it.name) + (done ? ' ✓' : '') + '</span>' +
           '<span class="res-desc">' + esc(it.desc) + '</span>' +
-          '<span class="res-meta">' + (locked ? from + GD.I18N.T('ui.0317') : money(cost) + ' · ' + it.days + GD.I18N.T('ui.0318')) +
-          (running ? ' · ' + Math.round(prog * 100) + '%' : '') + '</span>' +
+          '<span class="res-meta">' + meta + '</span>' +
           '</button>';
       });
       html += '</div></div>';

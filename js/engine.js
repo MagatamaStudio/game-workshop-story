@@ -875,7 +875,7 @@
       staff: GD.FOUNDERS.map(function (id) { return E.makeStaff(id); }),
       seats: 3,
       declaration: null,
-      research: { done: [], active: null },
+      research: { done: [], active: null, queue: null },
       furniture: [],
       brands: [],
       myPlatform: null,
@@ -1444,8 +1444,9 @@
   };
 
   function researchState(s) {
-    if (!s.research || typeof s.research !== 'object') s.research = { done: [], active: null };
+    if (!s.research || typeof s.research !== 'object') s.research = { done: [], active: null, queue: null };
     if (!Array.isArray(s.research.done)) s.research.done = [];
+    if (s.research.queue === undefined) s.research.queue = null;
     return s.research;
   }
 
@@ -1501,6 +1502,44 @@
     st.active = { id: it.id, start: s.day };
     return true;
   };
+
+  /* 研究预约：当前研究进行中，可预约下一项；当前项完成后自动开始（钱不够就等着） */
+  E.researchQueued = function (s) { return researchState(s).queue || null; };
+
+  E.queueResearch = function (s, id) {
+    var st = researchState(s);
+    if (!st.active) return false;
+    if (!id || id === st.active.id) return false;
+    if (st.done.indexOf(id) >= 0) return false;
+    var it = E.researchById(id);
+    if (!it) return false;
+    if (!E.researchYearOk(s, it)) return false;
+    if (st.queue === id) return false;
+    st.queue = id;
+    return true;
+  };
+
+  E.cancelResearchQueue = function (s) {
+    var st = researchState(s);
+    if (!st.queue) return false;
+    st.queue = null;
+    return true;
+  };
+
+  /* 空出来时自动启动预约项；钱不够继续挂着，下次 tick 再试 */
+  function tryQueuedResearch(s) {
+    var st = researchState(s);
+    if (st.active || !st.queue) return null;
+    var id = st.queue;
+    var it = E.researchById(id);
+    if (!it || st.done.indexOf(id) >= 0 || !E.researchYearOk(s, it)) {
+      st.queue = null;
+      return null;
+    }
+    if (!E.startResearch(s, id)) return null;
+    st.queue = null;
+    return it;
+  }
 
   /* ---------------- 设备 / 家具 ----------------
    * 买断制，一次性花钱，永久加成；部分会在像素办公室里画出来。 */
@@ -3025,11 +3064,22 @@
     return true;
   };
 
+  /* ---------------- 暂停（时间停止） ---------------- */
+
+  E.isPaused = function (s) { return !!(s && s.paused); };
+
+  E.setPaused = function (s, paused) {
+    if (!s) return false;
+    if (paused) s.paused = true; else delete s.paused;
+    return E.isPaused(s);
+  };
+
   /* ---------------- 主循环 ---------------- */
 
   E.tick = function (s, dt) {
     var out = [];
     if (!(dt > 0)) return out;
+    if (s.paused) return out;   /* 暂停时不推进任何游戏时间与计时 */
 
     /* 研发按日历推进：跨过目标天数就算完成，跟当前处在哪个阶段无关 */
     var rs = researchState(s);
@@ -3041,6 +3091,11 @@
         rs.active = null;
         out.push({ type: 'research', item: ra });
       }
+    }
+    /* 当前研究完成（或整条线空着）时，自动拉起预约的下一项 */
+    if (!rs.active && rs.queue) {
+      var queuedIt = tryQueuedResearch(s);
+      if (queuedIt) out.push({ type: 'researchStart', item: queuedIt });
     }
 
   if (s.phase === 'event' && s.event) {
@@ -4321,7 +4376,12 @@
   E.serialize = function (s) {
     s.version = E.SAVE_VERSION;
     s.savedAt = Date.now();
-    return JSON.stringify(s);
+    /* 暂停状态不写入存档；存档后刷新/读档自动恢复运行 */
+    var wasPaused = !!s.paused;
+    if (wasPaused) delete s.paused;
+    var out = JSON.stringify(s);
+    if (wasPaused) s.paused = true;
+    return out;
   };
 
   function clampNum(v, lo, hi, fallback) {
@@ -4338,6 +4398,8 @@
       if (k === 'staff' || k === 'candidates' || k === 'version') return;
       s[k] = raw[k];
     });
+    delete s.paused;
+    if (s.research && typeof s.research === 'object' && s.research.queue === undefined) s.research.queue = null;
 
     /* 员工 */
     var staff = [];

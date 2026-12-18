@@ -4540,5 +4540,86 @@ function playOne(s, plan, choice) {
     'i16 1989 = ' + E.popMult(pdef('i16'), 1989));
 })();
 
+/* ---------------- 暂停与研究预约 ---------------- */
+(function () {
+  var s = E.newGame();
+  s.money = 1e9;
+  ok('暂停：初始未暂停', E.isPaused(s) === false);
+  E.startProject(s, { genre: 'rpg', theme: 'fantasy', leader: s.staff[0].id });
+  E.startResearch(s, 'toolchain');
+  var tickGuard = 0;
+  while (s.phase !== 'developing' && tickGuard++ < 120) E.tick(s, 1 / 30);
+  E.tick(s, 0.5);
+  var freeze = { day: s.day, money: s.money, prog: s.project.progress, rprog: E.researchProgress(s) };
+  ok('暂停：能设置暂停', E.setPaused(s, true) === true && E.isPaused(s) === true);
+  for (var i = 0; i < 200; i++) E.tick(s, 1 / 30);
+  ok('暂停：日历 / 金钱 / 开发 / 研究都不推进',
+    s.day === freeze.day && s.money === freeze.money &&
+    Math.abs(s.project.progress - freeze.prog) < 1e-9 &&
+    Math.abs(E.researchProgress(s) - freeze.rprog) < 1e-9,
+    JSON.stringify({ day: [freeze.day, s.day], prog: [freeze.prog, s.project.progress] }));
+  E.setPaused(s, false);
+  E.tick(s, 1 / 30);
+  ok('暂停：恢复后继续推进',
+    s.day > freeze.day && s.project.progress > freeze.prog && s.money < freeze.money);
+  var pz = E.newGame();
+  E.setPaused(pz, true);
+  ok('暂停：存档不写入暂停状态', E.serialize(pz).indexOf('"paused"') < 0 && E.isPaused(pz) === true);
+  var pzRaw = JSON.parse(E.serialize(E.newGame()));
+  pzRaw.paused = true;
+  var pzBack = E.deserialize(JSON.stringify(pzRaw));
+  ok('暂停：带暂停字段的存档读入后自动运行', E.isPaused(pzBack) === false);
+
+  var r = E.newGame();
+  r.money = 1e9;
+  ok('预约：没有进行中的研究时不能预约', E.queueResearch(r, 'autotest') === false);
+  ok('预约：开始第一项', E.startResearch(r, 'toolchain') === true);
+  ok('预约：进行中可预约下一项',
+    E.queueResearch(r, 'autotest') === true && E.researchQueued(r) === 'autotest');
+  ok('预约：不能预约正在做的项目', E.queueResearch(r, 'toolchain') === false);
+  ok('预约：不能预约不存在 / 未开放的项目', E.queueResearch(r, 'nope') === false);
+  var m0 = r.money;
+  r.day += 61;
+  E.tick(r, 1 / 30);
+  var c2 = E.researchCost(r, E.researchById('autotest'));
+  ok('预约：当前完成后自动开始预约项',
+    E.researchDone(r, 'toolchain') === true &&
+    E.researchActive(r) !== null && E.researchActive(r).id === 'autotest' &&
+    E.researchQueued(r) === null && r.money === m0 - c2,
+    JSON.stringify({ active: E.researchActive(r), queue: E.researchQueued(r) }));
+  E.queueResearch(r, 'engine');
+  ok('预约：能取消预约',
+    E.cancelResearchQueue(r) === true && E.researchQueued(r) === null);
+
+  var p = E.newGame();
+  p.money = 1e9;
+  E.startResearch(p, 'toolchain');
+  E.queueResearch(p, 'autotest');
+  p.money = 0;
+  p.day += 61;
+  E.tick(p, 1 / 30);
+  ok('预约：当前完成后钱不够则预约仍挂着',
+    E.researchDone(p, 'toolchain') === true && E.researchActive(p) === null &&
+    E.researchQueued(p) === 'autotest');
+  p.money = 1e9;
+  E.tick(p, 1 / 30);
+  ok('预约：钱够后自动开始',
+    E.researchActive(p) !== null && E.researchActive(p).id === 'autotest' &&
+    E.researchQueued(p) === null);
+
+  var q = E.newGame();
+  q.money = 1e9;
+  E.startResearch(q, 'toolchain');
+  E.queueResearch(q, 'autotest');
+  var qb = E.deserialize(E.serialize(q));
+  ok('预约：存档往返保留预约与进行中的研究',
+    E.researchQueued(qb) === 'autotest' && !!qb.research &&
+    !!qb.research.active && qb.research.active.id === 'toolchain');
+  var old = E.newGame();
+  old.research = { done: [], active: null };
+  ok('预约：老存档缺 queue 也能正常读写',
+    E.researchQueued(old) === null && E.queueResearch(old, 'autotest') === false);
+})();
+
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');
 process.exit(failed ? 1 : 0);

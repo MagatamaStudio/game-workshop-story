@@ -965,6 +965,40 @@ function connect(wsUrl) {
   check('可以开始一项研究并扣钱',
     !!resRun.active && resRun.running === 1 && moneyBeforeRes - resRun.money > 0,
     'active=' + resRun.active + ' paid=' + (moneyBeforeRes - resRun.money));
+
+  /* 研究预约：进行中可点另一项预约，再点已预约项取消 */
+  var resQueue = await evalJs(`(function () {
+    var s = GD.getState();
+    var act = s.research.active ? s.research.active.id : null;
+    var btns = [].slice.call(document.querySelectorAll('#research [data-research]'));
+    var pick = btns.filter(function (b) {
+      return !b.disabled && b.getAttribute('data-research') !== act;
+    })[0];
+    var id = pick ? pick.getAttribute('data-research') : null;
+    if (pick) pick.click();
+    return {
+      id: id,
+      queued: s.research.queue || null,
+      queuedUI: document.querySelectorAll('#research .res-item.queued').length,
+      sub: (document.querySelector('#research .panel-sub') || {}).textContent || ''
+    };
+  })()`);
+  check('进行中可预约下一项研究',
+    !!resQueue.id && resQueue.queued === resQueue.id && resQueue.queuedUI === 1 &&
+    resQueue.sub.indexOf('预约') >= 0,
+    JSON.stringify(resQueue));
+  var resCancel = await evalJs(`(function () {
+    var s = GD.getState();
+    var b = document.querySelector('#research .res-item.queued');
+    if (b) b.click();
+    return {
+      queued: s.research.queue || null,
+      queuedUI: document.querySelectorAll('#research .res-item.queued').length
+    };
+  })()`);
+  check('点已预约项取消预约',
+    resCancel.queued === null && resCancel.queuedUI === 0, JSON.stringify(resCancel));
+
   await evalJs(`document.querySelector('#research [data-act="close-panel"]').click()`);
   await sleep(150);
 
@@ -1363,6 +1397,53 @@ await sleep(150);
 
   check('主创被高亮', started.active === 1, 'active=' + started.active);
   check('进度开始推进', started.progress > 0, 'p=' + started.progress.toFixed(3));
+
+  /* ---------- 3.45 全局暂停（顶栏按钮 + 空格） ---------- */
+  var pauseUI = await evalJs(`(function () {
+    var s = GD.getState();
+    var btn = document.getElementById('pausebtn');
+    var out = { has: !!btn, beforeText: btn ? btn.textContent : '' };
+    if (btn) btn.click();
+    out.paused = !!s.paused;
+    out.text = btn ? btn.textContent : '';
+    return out;
+  })()`);
+  check('顶栏暂停按钮显示“已暂停 · 按空格继续”',
+    pauseUI.has === true && pauseUI.paused === true &&
+    pauseUI.text.indexOf('已暂停') >= 0 && pauseUI.text.indexOf('按空格继续') >= 0,
+    JSON.stringify(pauseUI));
+  var pauseBefore = await evalJs(`(function () {
+    var s = GD.getState();
+    return { day: s.day, prog: s.project ? s.project.progress : -1, money: s.money };
+  })()`);
+  await sleep(800);
+  var pauseAfter = await evalJs(`(function () {
+    var s = GD.getState();
+    return { day: s.day, prog: s.project ? s.project.progress : -1, money: s.money };
+  })()`);
+  check('暂停时日历 / 开发进度 / 金钱都不走',
+    pauseAfter.day === pauseBefore.day && pauseAfter.prog === pauseBefore.prog &&
+    pauseAfter.money === pauseBefore.money,
+    JSON.stringify({ before: pauseBefore, after: pauseAfter }));
+  var resumeSpace = await evalJs(`(function () {
+    var ev = new Event('keydown', { bubbles: true });
+    ev.key = ' ';
+    ev.code = 'Space';
+    document.body.dispatchEvent(ev);
+    var s = GD.getState();
+    var btn = document.getElementById('pausebtn');
+    return { paused: !!s.paused, text: btn ? btn.textContent : '' };
+  })()`);
+  check('按空格恢复运行并还原按钮文字',
+    resumeSpace.paused === false && resumeSpace.text === '暂停', JSON.stringify(resumeSpace));
+  await sleep(500);
+  var resumeAfter = await evalJs(`(function () {
+    var s = GD.getState();
+    return { day: s.day, prog: s.project ? s.project.progress : -1 };
+  })()`);
+  check('恢复后时间继续推进',
+    resumeAfter.prog > pauseAfter.prog || resumeAfter.day > pauseAfter.day,
+    JSON.stringify(resumeAfter));
 
   /* ---------- 3.5 捉虫小游戏 ---------- */
   var bugUI = await evalJs(`({
@@ -2921,6 +3002,37 @@ await sleep(150);
     wallUI.text.slice(0, 80));
 
   await evalJs('GD.reset()');
+
+  /* ---------- 自动暂停开关 ---------- */
+  var autoPauseUI = await evalJs(`(function () {
+    var s = GD.getState();
+    document.querySelector('[data-act="settings"]').click();
+    var box = document.getElementById('settings');
+    var out = { btns: box.querySelectorAll('[data-act^="autopause:"]').length };
+    var btn = box.querySelector('[data-act="autopause:micro"]');
+    if (btn) btn.click();
+    out.rawOn = localStorage.getItem('gameWorkshop.autoPause') || '';
+    s.micro = { uid: 424242, item: GD.MICRO[0], ttl: 99 };
+    GD.UI.render();
+    out.paused = !!s.paused;
+    out.btnText = (document.getElementById('pausebtn') || {}).textContent || '';
+    s.micro = null;
+    s.paused = false;
+    GD.UI.render();
+    var b2 = box.querySelector('[data-act="autopause:micro"]');
+    if (b2) b2.click();
+    out.rawOff = localStorage.getItem('gameWorkshop.autoPause') || '';
+    box.querySelector('[data-act="close-panel"]').click();
+    return out;
+  })()`);
+  check('设置页有 4 个自动暂停开关', autoPauseUI.btns === 4, 'btns=' + autoPauseUI.btns);
+  check('自动暂停开关写入本地存储',
+    autoPauseUI.rawOn.indexOf('"micro":true') >= 0 &&
+    autoPauseUI.rawOff.indexOf('"micro":false') >= 0,
+    autoPauseUI.rawOn + ' / ' + autoPauseUI.rawOff);
+  check('小决定出现时自动暂停',
+    autoPauseUI.paused === true && autoPauseUI.btnText.indexOf('已暂停') >= 0,
+    JSON.stringify(autoPauseUI));
 
   cdp.close();
   child.kill();
