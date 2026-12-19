@@ -855,6 +855,7 @@
       lastResult: null,
       lastXp: null,
       history: [],
+      companyStartHistory: 0,
       timer: 0,
       totalEarned: 0,
       rescued: 0,
@@ -2130,8 +2131,8 @@
     if (s.phase !== 'planning') return false;
     var plat = E.planPlatform(s, plan);
     var lic = plat.license * E.bonusMul(s, 'license');
-    /* 第一部作品免授权费：新手期的容错空间，别让人第一契约就被押金卡住 */
-    if (!s.history.length) lic = 0;
+    /* 当前公司前三部都算出道作：前三部免授权费、销量 ×debutSales */
+    if (isCompanyDebutWork(s)) lic = 0;
     if (s.money < lic) return false;
 
     /* 锁着的题材不能立项：落到该类型里相性最高的已解锁题材 */
@@ -2182,8 +2183,8 @@
       sequel: sq,
       coop: coop,
       scale: sc,
-      /* 出道作：立项时没有历史作品，就是第一部 */
-      debut: !s.history.length,
+      /* 出道作：当前公司成立后前三部都算（破产重开的新公司也算） */
+      debut: isCompanyDebutWork(s),
       log: [],
       logAt: 0
     };
@@ -3466,6 +3467,14 @@
     return true;
   };
 
+  /* 当前公司成立后前三部算出道作（老存档没有起点字段按 0 处理） */
+  function isCompanyDebutWork(s) {
+    if (!s) return true;
+    var h = (s.history || []).length;
+    var start = typeof s.companyStartHistory === 'number' ? s.companyStartHistory : 0;
+    return (h - start) < 3;
+  }
+
   /* ---------------- 「开不了工」的判定 ----------------
    * 救援金删掉之后，代工是唯一的出路，所以判定必须用「付不起授权费」，
    * 而不能用「现金少于 2 万」。授权费从 1990 年起就是 2.6 万～4.5 万，
@@ -3475,8 +3484,8 @@
     var plan = (s && s.plan) || {};
     var plat = E.planPlatform(s, plan);
     var lic = plat.license * E.bonusMul(s, 'license');
-    /* 第一部作品免授权费，和 startProject 保持一致 */
-    if (!(s.history || []).length) lic = 0;
+    /* 前三部算出道作免授权费，和 startProject 保持一致 */
+    if (isCompanyDebutWork(s)) lic = 0;
     return Math.round(lic);
   };
 
@@ -3545,6 +3554,8 @@
     s.seatCap = d.eff.seatCap || 8;
     s.fans = Math.round((s.fans || 0) * BAL.newCompanyFansKeep * (d.eff.fansMul || 1));
     s.money = Math.round(E.newCompanyMoney(s) * (d.eff.moneyMul || 1));
+    /* 新公司历史起点：旧作记在档案里，但新公司的前三部仍算出道作 */
+    s.companyStartHistory = (s.history || []).length;
     if (d.eff.resetRep) s.rep = 0;
     /* 破产 +5 声望。
      * 曾试过改成扣分（想给失败一个代价），结果灾难性：破产扣声望会让
@@ -4399,6 +4410,7 @@
       s[k] = raw[k];
     });
     delete s.paused;
+    if (typeof s.companyStartHistory !== 'number') s.companyStartHistory = 0;
     if (s.research && typeof s.research === 'object' && s.research.queue === undefined) s.research.queue = null;
 
     /* 员工 */

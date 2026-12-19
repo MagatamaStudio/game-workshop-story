@@ -295,6 +295,7 @@ function playOnce(seed, strat) {
         q: Math.round(lr.quality || 0), total: lr.total || 0,
         rev: Math.round(lr.revenue || 0), cost: Math.round(lr.cost || 0),
         debut: !!(s.project && s.project.debut),
+        bankrupts: s.bankrupts || 0,
         lv: s.__lv, gOpen: s.__gOpen
       });
       E.nextRound(s);
@@ -540,12 +541,23 @@ function assert(name, cond, detail) {
 assert('没有 seed 卡住', rows.every(function (r) { return !r.stuck; }),
   rows.filter(function (r) { return r.stuck; }).map(function (r) { return r.seed + ':' + r.stuck; }).join(',') || '全部走完');
 
-/* 出道作：每局第一部带 debut 标记，之后都不带 */
+/* 出道作：当前公司前三部带标记，第 4 部起不带（破产重开按新公司重新数） */
 var debutOk = rows.every(function (r) {
-  var mine = (r.trace || []).filter(function (t) { return t.debut; });
-  return mine.length === 1 && (r.trace || [])[0].debut === true;
+  var groups = {};
+  (r.trace || []).forEach(function (t) {
+    var k = String(t.bankrupts || 0);
+    if (!groups[k]) groups[k] = [];
+    groups[k].push(t);
+  });
+  var ok = true;
+  Object.keys(groups).forEach(function (k) {
+    groups[k].forEach(function (t, j) {
+      if (!!t.debut !== (j < 3)) ok = false;
+    });
+  });
+  return ok;
 });
-assert('出道作加成只给第一部', debutOk,
+assert('出道作加成只给当前公司前三部', debutOk,
   rows.map(function (r) { return r.seed + ':' + (r.trace || []).filter(function (t) { return t.debut; }).length; }).join(' '));
 
 /* 开局内容解锁：第 1 部只有 1 类型，第 2 部全类型，第 3 部起规模全开 */

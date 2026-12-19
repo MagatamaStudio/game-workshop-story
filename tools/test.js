@@ -108,18 +108,25 @@ function playOne(s, plan, choice) {
   ok('首部作品免授权费', E.startProject(sFree, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' }) === true &&
     near(sFree.money, freeBefore) && sFree.project.cost === 0,
     'paid=' + (freeBefore - sFree.money));
+  var sFree3 = E.newGame();
+  sFree3.history = [{ total: 30 }, { total: 30 }];
+  var free3Before = sFree3.money;
+  ok('前三部都算出道作（免授权费）',
+    E.startProject(sFree3, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' }) === true &&
+    near(sFree3.money, free3Before) && sFree3.project.cost === 0 && sFree3.project.debut === true,
+    'paid=' + (free3Before - sFree3.money));
   var s = E.newGame();
-  s.history = [{ total: 30 }];   // 第二部起要收授权费
+  s.history = [{ total: 30 }, { total: 30 }, { total: 30 }];   // 第 4 部起要收授权费
   var before = s.money;
   var plan = { genre: 'rpg', theme: 'fantasy', leader: 'zhou' };
   ok('可以立项', E.startProject(s, plan) === true);
-  ok('第二部扣授权费', near(s.money, before - E.platform(s).license));
+  ok('第 4 部扣授权费', near(s.money, before - E.platform(s).license));
   var s2b = E.newGame();
-  s2b.history = [{ total: 30 }];
+  s2b.history = [{ total: 30 }, { total: 30 }, { total: 30 }];
   s2b.money = 1e6;
   var b2b = s2b.money;
   E.startProject(s2b, plan);
-  ok('第二部开始收授权费', near(s2b.money, b2b - E.platform(s2b).license));
+  ok('第 4 部开始收授权费', near(s2b.money, b2b - E.platform(s2b).license));
   ok('进入开发阶段', s.phase === 'developing');
   ok('开发时长按主创速度算', near(s.project.baseDuration, E.devDuration(s, 'zhou')));
 
@@ -204,7 +211,7 @@ function playOne(s, plan, choice) {
 
   /* 总成本 = 授权 + 工资（这次不触发事件） */
   var s5 = E.newGame();
-  s5.history = [{ total: 30 }];   // 跳过首部免费
+  s5.history = [{ total: 30 }, { total: 30 }, { total: 30 }];   // 第 4 部起才收授权费
   E.startProject(s5, plan);
   s5.project.eventsDone = BAL.eventAts.length;
   var guard = 0;
@@ -449,7 +456,7 @@ function playOne(s, plan, choice) {
 /* ---------- 开不了工的判定（救援金删掉后由代工兜底） ---------- */
 (function () {
   var s = E.newGame();
-  s.history = [{ total: 30 }];   // 跳过首部免费，才测得到授权费
+  s.history = [{ total: 30 }, { total: 30 }, { total: 30 }];   // 第 4 部起才收授权费
   s.money = 1000;
   ok('没钱时判定为开不了工', E.cantStart(s) === true);
   ok('没钱不能立项', E.startProject(s, s.plan) === false);
@@ -462,7 +469,7 @@ function playOne(s, plan, choice) {
     var x = E.newGame();
     x.day = c[0] * GD.BAL.daysPerYear;
     x.money = c[1];
-    x.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
+    x.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
     var lic = E.startLicense(x);
     if (c[1] < lic && E.contractList(x).length === 0) {
       stuckCases.push((1972 + c[0]) + '年 $' + c[1] + '/授权' + lic);
@@ -2230,7 +2237,7 @@ function playOne(s, plan, choice) {
   /* 立项时指定了一个非法平台：退回当前可用平台，按对的授权费扣钱 */
   var s4 = E.newGame();
   s4.money = 1e6;
-  s4.history = [{ total: 30 }];   // 跳过首部免费
+  s4.history = [{ total: 30 }, { total: 30 }, { total: 30 }];   // 第 4 部起才收授权费
   var payPlan = { genre: 'rpg', theme: 'fantasy', leader: s4.staff[0].id, platform: 'v1' };
   var pv = E.preview(s4, payPlan);
   ok('预览用合法平台的授权费', pv.license === E.platform(s4).license,
@@ -3221,7 +3228,7 @@ function playOne(s, plan, choice) {
   ok('品质上限：远期封顶', near(E.qualityCap(capMax), BAL.qualityCapMax, 0.01),
     E.qualityCap(capMax).toFixed(1));
 
-  /* 出道作：第一部标记 + 销量 ×2 */
+  /* 出道作：当前公司前三部都算，第 4 部起不算 */
   var d1 = E.newGame();
   E.startProject(d1, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
   ok('出道作：第一部会被标记', d1.project.debut === true);
@@ -3229,12 +3236,22 @@ function playOne(s, plan, choice) {
   var d2 = E.newGame();
   d2.history = [{ genre: 'rpg', theme: 'fantasy' }];
   E.startProject(d2, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
-  ok('出道作：第二部不是出道作', d2.project.debut === false);
+  ok('出道作：第二部仍算出道作', d2.project.debut === true);
+
+  var d3 = E.newGame();
+  d3.history = [{ genre: 'rpg', theme: 'fantasy' }, { genre: 'rpg', theme: 'fantasy' }];
+  E.startProject(d3, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+  ok('出道作：第三部仍算出道作', d3.project.debut === true);
+
+  var d4 = E.newGame();
+  d4.history = [{ genre: 'rpg', theme: 'fantasy' }, { genre: 'rpg', theme: 'fantasy' }, { genre: 'rpg', theme: 'fantasy' }];
+  E.startProject(d4, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
+  ok('出道作：第四部不再是出道作', d4.project.debut === false);
 
   /* 同样的品质与分数，出道作销量应该正好是 BAL.debutSales 倍 */
   function salesWith(debut) {
     var st = E.newGame();
-    st.history = debut ? [] : [{}];
+    st.history = debut ? [] : [{}, {}, {}];
     E.startProject(st, { genre: 'rpg', theme: 'fantasy', leader: 'zhou' });
     st.project.debut = debut;
     st.project.quality = 60;
@@ -3895,8 +3912,8 @@ function playOne(s, plan, choice) {
   ok('代工：contractReady 为假', E.contractReady(s) === false);
 
   /* 第一部免授权费，所以给个历史作品才会真的「付不起」 */
-  s.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
-  s.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
+  s.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
+  s.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
   s.money = 5000;
   ok('代工：没钱时出 3 单', E.contractList(s).length === 3, String(E.contractList(s).length));
 
@@ -3919,7 +3936,7 @@ function playOne(s, plan, choice) {
    * 曾经锚在救援金上，结果 1984–1996 年全是巨亏 ——
    * 开销 = 日薪 × prodMult（1990 年代涨几十倍），救援金只跟通胀涨 2.8 倍。 */
   var s2 = E.newGame();
-  s2.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
+  s2.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
   s2.money = 5000;
   var l = E.contractList(s2);
   var d30 = null;
@@ -3940,7 +3957,7 @@ function playOne(s, plan, choice) {
       for (var k = 0; k < n; k++) ids.push(GD.FOUNDERS[k % GD.FOUNDERS.length]);
       x.staff = ids.map(function (id) { return E.makeStaff(id); });
       x.seats = n; x.money = 5000;
-      x.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
+      x.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
       E.contractList(x).forEach(function (o) {
         if (o.net <= 0) bad.push((1972 + yr) + '年' + n + '人/' + o.days + '天 净' + o.net);
       });
@@ -3950,7 +3967,7 @@ function playOne(s, plan, choice) {
 
   /* 不给粉丝 → 报价不再随粉丝自我放大 */
   var s3 = E.newGame();
-  s3.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
+  s3.history = [{ genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }, { genre: 'rpg', theme: 'fantasy', total: 30, copies: 100000 }];
   s3.money = 5000;
   var payLow = E.contractList(s3)[1].pay;
   s3.fans = 2000000;
@@ -3961,7 +3978,7 @@ function playOne(s, plan, choice) {
    * 没有这一步的话，2002 年 8 人接 45 天的活中途要欠到 −$120 万，
    * 而且接单前已经红了一个月的话，报酬还没到账就先破产。 */
   var s4 = E.newGame();
-  s4.history = [{ genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }];
+  s4.history = [{ genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }, { genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }, { genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }];
   s4.money = 5000;
   var offer = null;
   E.contractList(s4).forEach(function (o) { if (o.days === 45) offer = o; });
@@ -3984,7 +4001,7 @@ function playOne(s, plan, choice) {
   var s5 = E.newGame();
   s5.day = Math.ceil(24 * GD.BAL.daysPerYear / 30) * 30;
   s5.tailMonth = Math.floor(s5.day / 30);
-  s5.history = [{ genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }];
+  s5.history = [{ genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }, { genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }, { genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }];
   s5.money = 5000;
   s5.brokeMonths = 1;
   var idx5 = -1;
@@ -4619,6 +4636,60 @@ function playOne(s, plan, choice) {
   old.research = { done: [], active: null };
   ok('预约：老存档缺 queue 也能正常读写',
     E.researchQueued(old) === null && E.queueResearch(old, 'autotest') === false);
+})();
+
+/* ---------------- 破产重开后的前三部出道作 ---------------- */
+(function () {
+  var s = E.newGame();
+  ok('新公司：新开局的历史起点是 0', s.companyStartHistory === 0);
+  var c = E.newGame();
+  c.phase = 'bankrupt';
+  c.money = -5000;
+  c.fans = 100000;
+  c.rep = 30;
+  c.history = [{ name: '旧作', total: 30, revenue: 100000 }];
+  E.newCompany(c, 'makemoney');
+  ok('新公司：破产重开后历史起点 = 当前作品数',
+    c.companyStartHistory === 1, String(c.companyStartHistory));
+  c.money = 1e6;
+  var before = c.money;
+  var started = E.startProject(c, { genre: 'rpg', theme: 'fantasy', leader: c.staff[0].id });
+  ok('新公司：重开后的第一部仍算出道作',
+    started === true && c.project && c.project.debut === true,
+    JSON.stringify({ started: started, debbut: c.project ? c.project.debut : null }));
+  ok('新公司：重开后的第一部仍免授权费',
+    c.project && c.project.cost === 0 && near(c.money, before),
+    'cost=' + (c.project ? c.project.cost : 'n/a') + ' paid=' + (before - c.money));
+  var c2 = E.newGame();
+  c2.phase = 'bankrupt';
+  c2.rep = 0;
+  c2.history = [{ name: '旧作 1', total: 30 }];
+  E.newCompany(c2, 'makewhat');
+  c2.history.push({ name: '新公司第一部', total: 28 });
+  c2.money = 1e6;
+  var m1 = c2.money;
+  E.startProject(c2, { genre: 'rpg', theme: 'fantasy', leader: c2.staff[0].id });
+  ok('新公司：重开后的第二部仍算出道作且免授权费',
+    c2.project && c2.project.debut === true && c2.project.cost === 0 && near(c2.money, m1),
+    'debut=' + (c2.project ? c2.project.debut : null) + ' cost=' + (c2.project ? c2.project.cost : null));
+  var c3 = E.newGame();
+  c3.phase = 'bankrupt';
+  c3.rep = 0;
+  c3.history = [{ name: '旧作 1', total: 30 }];
+  E.newCompany(c3, 'makewhat');
+  c3.history.push({ name: '新 1', total: 28 });
+  c3.history.push({ name: '新 2', total: 28 });
+  c3.history.push({ name: '新 3', total: 28 });
+  c3.money = 1e6;
+  var m3 = c3.money;
+  E.startProject(c3, { genre: 'rpg', theme: 'fantasy', leader: c3.staff[0].id });
+  ok('新公司：重开后的第 4 部不是出道作且收授权费',
+    c3.project && c3.project.debut === false && c3.project.cost > 0 && c3.money < m3,
+    'debut=' + (c3.project ? c3.project.debut : null) + ' cost=' + (c3.project ? c3.project.cost : null));
+  var raw = JSON.parse(E.serialize(E.newGame()));
+  delete raw.companyStartHistory;
+  var old = E.deserialize(JSON.stringify(raw));
+  ok('新公司：老存档缺历史起点不崩并补 0', old.companyStartHistory === 0);
 })();
 
 console.log('\n' + passed + ' 项通过，' + failed + ' 项失败');

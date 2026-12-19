@@ -803,8 +803,10 @@ function connect(wsUrl) {
     var s = GD.getState();
     window.__keepMoney = s.money;
     window.__keepHist = s.history.slice();
-    /* 第一部免授权费，所以补一个历史作品才会真的「付不起」 */
-    if (!s.history.length) s.history = [{ genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }];
+    /* 前三部免授权费，所以补到第 4 部才会真的「付不起」 */
+    if (s.history.length < 3) s.history = [{ genre: "rpg", theme: "fantasy", total: 30, copies: 100000 },
+      { genre: "rpg", theme: "fantasy", total: 30, copies: 100000 },
+      { genre: "rpg", theme: "fantasy", total: 30, copies: 100000 }];
     s.money = 5000;
     GD.UI.rebuild();
   })()`);
